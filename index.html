@@ -1529,7 +1529,7 @@ var PAPERD=new T.MeshLambertMaterial({color:0xf4ecd8,map:GRAIN,side:T.DoubleSide
 // ---- terrain query overrides
 {const _gh=getH,_sh=standH;getH=function(x,z){return inDg(x,z)?0:_gh(x,z)};standH=function(x,z){return inDg(x,z)?0:_sh(x,z)}}
 {const _po=pushOut;pushOut=function(o,r){_po(o,r);if(inDg(o.x,o.z))dgClamp(o,r||.5)}}
-{const _bt=blinkTo;blinkTo=function(x,z){if(!P.inst)return _bt(x,z);confetti(P.x,P.z,1,12);P.x=x;P.z=z;dgClamp(P,.5);P.y=0;confetti(P.x,P.z,1,12)}}
+{const _bt=blinkTo;blinkTo=function(x,z){if(P.inst!==DG.id)return _bt(x,z);confetti(P.x,P.z,1,12);P.x=x;P.z=z;dgClamp(P,.5);P.y=0;confetti(P.x,P.z,1,12)}}
 {const _zn=zoneName;zoneName=function(){if(inDg(P.x,P.z))return dgRoom(P.x,P.z).n;const z=_zn();return z==='Pulpworks Undercroft (sealed)'?'Pulpworks Undercroft (entrance)':z}}
 
 // ---- build the instance (v7 look: brick, flagstone, wood, rusted iron, wet floor, lamps, steam)
@@ -1786,7 +1786,7 @@ function dgSpawnOne(kind,x,z,pack,extra){const D=DGM[kind];const rig=D.mk(DG.mkN
 function dgDespawn(){for(let i=units.length-1;i>=0;i--){const u=units[i];if(u.inst!==DG.id)continue;u.dead=true;scene.remove(u.obj);if(u.glint)scene.remove(u.glint);u.plate.remove();if(P.target===u)setTarget(null);if(lootU===u)closeLoot();units.splice(i,1)}
  DG.bosses={};DG.spawned=false;DG.cleared=false;DG.twinDeadAt=0;DG.xpHold=0;DGP_END.visible=false;for(const t of DG.tele)scene.remove(t.g);DG.tele.length=0}
 const dgOff=()=>Math.max(0,Math.min(LCAP,P.level)-12);
-function dgSpawnAll(){dgDespawn();DG.lvOff=dgOff();for(const [k,x,z,p] of DG_SPAWNS)dgSpawnOne(k,x,z,p);DG.spawned=true}
+function dgSpawnAll(){dgDespawn();DG.lvOff=dgOff();DG.addN=0;DG_SPAWNS.forEach(([k,x,z,p],i)=>dgSpawnOne(k,x,z,p,{dgIdx:i}));DG.spawned=true}
 function dgRemoveUnit(u){u.dead=true;scene.remove(u.obj);if(u.glint)scene.remove(u.glint);u.plate.remove();if(P.target===u)setTarget(null);if(lootU===u)closeLoot();const i=units.indexOf(u);if(i>=0)units.splice(i,1)}
 function dgResetFight(){const B=DG.bosses;for(const k in B){const u=B[k];if(!u||u.dead)continue;u.hp=u.maxHp;u.slamT=5;u.kickT=9;u.kickWind=0;u.splashT=k==='smear'?7.5:4;u.laneT=4;u.adds=0;u.stunT=u.rootT=u.slowT=0}
  if(B.shredder&&!B.shredder.dead)for(let i=units.length-1;i>=0;i--){const u=units[i];if(u.inst===DG.id&&u.dgAdd)dgRemoveUnit(u)}
@@ -1822,7 +1822,7 @@ function openDg(kind){if(P.dead||mode!=='game')return;DG.dlg=kind;const down=DG.
  else h=`<h2>Leave the Undercroft?</h2><p>Your progress is kept for ${DG.lockMin} minutes after you leave.</p><div class="btns"><button class="go" data-d="out">Leave</button><button data-d="x">Stay</button></div>`;
  dngW.innerHTML=h;dngW.classList.remove('hide');
  dngW.querySelectorAll('[data-d]').forEach(b=>b.addEventListener('click',()=>{const a=b.dataset.d;if(a==='in')dgEnter();else if(a==='out')dgLeave();else if(a==='reset'){dgDespawn();log('The Pulpworks Undercroft has been reset.','lg-sys');openDg('enter')}else{closeDg();DG.dismissed=true}}))}
-function dgNearPortal(){if(!P.inst)return dist(P,{x:DUNGEON.x-.6,z:DUNGEON.z})<5.5?'enter':null;if(dist(P,DG_EXIT)<4)return'leave';if(DGP_END.visible&&dist(P,DG_EXIT2)<4)return'leave';return null}
+function dgNearPortal(){if(!P.inst)return dist(P,{x:DUNGEON.x-.6,z:DUNGEON.z})<5.5?'enter':null;if(P.inst!==DG.id)return null;if(dist(P,DG_EXIT)<4)return'leave';if(DGP_END.visible&&dist(P,DG_EXIT2)<4)return'leave';return null}
 addEventListener('keydown',e=>{if(mode!=='game'||e.target.tagName==='INPUT')return;
  if(e.code==='KeyF'){const k=dgNearPortal();if(k&&!lootNearCheck()){e.stopImmediatePropagation();e.preventDefault();openDg(k)}}
  else if(e.code==='Escape'&&DG.dlg){e.stopImmediatePropagation();closeDg();DG.dismissed=true}},true);
@@ -1849,7 +1849,7 @@ function dgTele(dt){for(let i=DG.tele.length-1;i>=0;i--){const t=DG.tele[i];t.t+
 // ---- boss mechanics
 function dgBoss(dt){const B=DG.bosses,now=performance.now();
  // leash: dungeon mobs give up when the player gets far away (the Shredder never moves, so a spawn leash never fires)
- for(const u of units)if(u.inst===DG.id&&!u.dead&&u.state==='chase'&&(!P.inst||dist(P,u)>Math.max(40,u.aggro*2.5)))u.state='return';
+ for(const u of units)if(u.inst===DG.id&&!u.dead&&u.state==='chase'&&(P.inst!==DG.id||dist(P,u)>Math.max(40,u.aggro*2.5)))u.state='return';
  let fight=false;for(const k in B){const u=B[k];if(u&&!u.dead&&u.state==='chase')fight=true}
  if(DG.inFight&&!fight&&!(DG.twinDeadAt&&B.blot&&B.smear&&(B.blot.state==='chase'||B.smear.state==='chase')))dgResetFight();DG.inFight=fight;
  const pj=B.pulpjaw;if(pj&&!pj.dead&&pj.state==='chase'&&!P.dead){
@@ -1862,7 +1862,7 @@ function dgBoss(dt){const B=DG.bosses,now=performance.now();
     DG.twinDeadAt=0;toast(d.name.split(',')[0]+' reforms!','The twins must fall within 10 seconds of each other.');log(d.name+' reforms from the ink at half health.','lg-bad')}}}
  const sh=B.shredder;if(sh&&!sh.dead&&sh.state==='chase'&&!P.dead){sh.laneT-=dt;const low=sh.hp/sh.maxHp<.5;
   if(sh.laneT<=0){sh.laneT=low?5.2:6.5;const lanes=[0,1,2,3,4].sort(()=>R()-.5).slice(0,low?3:2);for(const l of lanes){const x0=-15+l*6;teleLane(x0,x0+6,3058,3086,1.7,Math.max(sh.dmg*3,P.maxHp*.28),sh)}err('The Shredder lowers its blades!')}
-  for(const [f,n] of[[.66,1],[.33,2]])if(sh.hp/sh.maxHp<f&&sh.adds<n){sh.adds=n;for(const s of[-1,1]){const r=dgSpawnOne('rat',s*10,3080,9,{dgAdd:1});r.state='chase'}log('The Shredder spits out a pair of Ink Rats!','lg-bad')}}
+  for(const [f,n] of[[.66,1],[.33,2]])if(sh.hp/sh.maxHp<f&&sh.adds<n){sh.adds=n;for(const s of[-1,1]){const r=dgSpawnOne('rat',s*10,3080,9,{dgAdd:1,dgIdx:1000+(DG.addN=(DG.addN||0)+1)});r.state='chase'}log('The Shredder spits out a pair of Ink Rats!','lg-bad')}}
  // pack pulls
  const act={};for(const u of units)if(u.inst===DG.id&&u.pack&&!u.dead&&u.state==='chase')act[u.pack]=1;
  for(const u of units)if(u.inst===DG.id&&u.pack&&act[u.pack]&&!u.dead&&u.state==='idle'&&!P.dead)u.state='chase'}
@@ -1890,29 +1890,364 @@ function dgItem(lvl,rar,slot){return dgName(makeItem(lvl,rar,slot),rar===3)}
 const _dgRay=new T.Raycaster(),_dgA=new T.Vector3(),_dgB=new T.Vector3();
 function dgCam(){_dgA.set(P.x,P.y+1.6,P.z);_dgB.copy(camera.position).sub(_dgA);const L=_dgB.length();if(L<.01)return;_dgB.divideScalar(L);_dgRay.set(_dgA,_dgB);_dgRay.far=L;const h=_dgRay.intersectObjects(DG.walls,false);
  if(h.length){camera.position.copy(_dgA).addScaledVector(_dgB,Math.max(1.2,h[0].distance-.5));camera.lookAt(_dgA)}}
-function dgBar(){const B=DG.bosses;const list=P.inst?['pulpjaw','blot','smear','shredder'].map(k=>B[k]).filter(u=>u&&!u.dead&&u.state==='chase'):[];
+function dgBar(){if(P.inst&&P.inst!==DG.id)return;const B=DG.bosses;const list=P.inst?['pulpjaw','blot','smear','shredder'].map(k=>B[k]).filter(u=>u&&!u.dead&&u.state==='chase'):[];
  if(!list.length){if(!bossBar.classList.contains('hide'))bossBar.classList.add('hide');return}
  let note='';if(DG.twinDeadAt&&B.blot&&B.smear&&B.blot.dead!==B.smear.dead)note=`<div class="bnote">${esc((B.blot.dead?B.blot:B.smear).name.split(',')[0])} reforms in ${Math.max(0,Math.ceil(10-(performance.now()-DG.twinDeadAt)/1000))}s</div>`;
  else if(P.inVat)note='<div class="bnote">Stuck in the pulp: walk out of the vat</div>';
  const html=list.map(u=>`<div class="bn"><span>${esc(u.name)}</span><span>${Math.ceil(u.hp/u.maxHp*100)}%</span></div><div class="bar"><i style="width:${u.hp/u.maxHp*100}%"></i></div>`).join('')+note;
  if(bossBar._h!==html){bossBar.innerHTML=html;bossBar._h=html}bossBar.classList.remove('hide')}
-{const _uh=updateHud;updateHud=function(dt){if(P.inst)dgCam();_uh(dt);if(mode!=='game')return;
+{const _uh=updateHud;updateHud=function(dt){if(P.inst===DG.id)dgCam();_uh(dt);if(mode!=='game')return;
  const now=performance.now();for(const p of DG.portals){p.m.rotation.z+=dt*1.2}
  const k=dgNearPortal();if(!k)DG.dismissed=false;else if(!DG.dlg&&!DG.dismissed&&!P.dead&&dist(P,k==='enter'?{x:DUNGEON.x-.6,z:DUNGEON.z}:(dist(P,DG_EXIT)<4?DG_EXIT:DG_EXIT2))<(k==='enter'?4.2:2.4))openDg(k);
  if(DG.dlg&&!k)closeDg();
- if(P.inst){for(const b of DG.anim.belts){b.m.position.z+=dt*1.6*b.s;if(b.m.position.z>b.z1)b.m.position.z=b.z0;if(b.m.position.z<b.z0)b.m.position.z=b.z1}
+ if(P.inst===DG.id){for(const b of DG.anim.belts){b.m.position.z+=dt*1.6*b.s;if(b.m.position.z>b.z1)b.m.position.z=b.z0;if(b.m.position.z<b.z0)b.m.position.z=b.z1}
   for(const s of DG.anim.sheets)s.rotation.x=Math.sin(now*.0012+s.position.z)*.12;for(const s of DG.anim.saws)s.rotation.z-=dt*(DG.bosses.shredder&&DG.bosses.shredder.state==='chase'?14:3);
   dgFx(dt,now)}
  dgBar()}}
-{const _dm=drawMini;drawMini=function(){if(!P.inst)return _dm();mx.setTransform(1,0,0,1,0,0);mx.clearRect(0,0,154,154);mx.fillStyle='#2b2622';mx.fillRect(0,0,154,154);const s=.66,ox=77,oz=P.z;const X=x=>ox+x*s,Z=z=>77+(z-oz)*s;
+{const _dm=drawMini;drawMini=function(){if(P.inst!==DG.id)return _dm();mx.setTransform(1,0,0,1,0,0);mx.clearRect(0,0,154,154);mx.fillStyle='#2b2622';mx.fillRect(0,0,154,154);const s=.66,ox=77,oz=P.z;const X=x=>ox+x*s,Z=z=>77+(z-oz)*s;
  mx.fillStyle='#8a8478';for(const r of DGR)mx.fillRect(X(r.x0),Z(r.z0),(r.x1-r.x0)*s,(r.z1-r.z0)*s);mx.fillStyle='#9aa58a';for(const v of DG_VATS)mx.fillRect(X(v.x-v.w/2),Z(v.z-v.d/2),v.w*s,v.d*s);
  for(const u of units){if(u.inst!==DG.id||u.dead)continue;mx.fillStyle=DGM[u.dgKind]&&DGM[u.dgKind].boss?'#7a1a12':'#c0392b';mx.beginPath();mx.arc(X(u.x),Z(u.z),DGM[u.dgKind]&&DGM[u.dgKind].boss?4:2.5,0,7);mx.fill()}
  mx.fillStyle='#7fd6c8';mx.fillRect(X(-1.5),Z(DG_EXIT.z)-1,3*s*2,3);if(DGP_END.visible)mx.fillRect(X(-1.5),Z(DG_EXIT2.z)-1,3*s*2,3);
  mx.save();mx.translate(X(P.x),Z(P.z));mx.rotate(-P.face+Math.PI);mx.fillStyle='#fff';mx.strokeStyle='#2b2320';mx.lineWidth=1.5;mx.beginPath();mx.moveTo(0,-6);mx.lineTo(4.5,5);mx.lineTo(0,2.5);mx.lineTo(-4.5,5);mx.closePath();mx.fill();mx.stroke();mx.restore()}}
 // ---- leaving through death / new hero
-{const _rp=respawnPlayer;respawnPlayer=function(){const was=!!P.inst;if(was){P.inst=null;DG.leftAt=performance.now();dgEnv(false)}_rp();if(was){P.x=DG_OUT.x;P.z=DG_OUT.z;P.y=standH(P.x,P.z);P.face=Math.PI/2;yaw=P.face+Math.PI;DG.dismissed=true;log('You wake outside the Undercroft. Your dungeon progress is kept for '+DG.lockMin+' minutes.','lg-sys')}}}
+{const _rp=respawnPlayer;respawnPlayer=function(){const was=P.inst===DG.id;if(was){P.inst=null;DG.leftAt=performance.now();dgEnv(false)}_rp();if(was){P.x=DG_OUT.x;P.z=DG_OUT.z;P.y=standH(P.x,P.z);P.face=Math.PI/2;yaw=P.face+Math.PI;DG.dismissed=true;log('You wake outside the Undercroft. Your dungeon progress is kept for '+DG.lockMin+' minutes.','lg-sys')}}}
 {const _sc=showCreate;showCreate=function(s){if(P.inst){P.inst=null;dgEnv(false)}closeDg();bossBar.classList.add('hide');return _sc(s)}}
 {const _ew=enterWorld;enterWorld=function(s){P.inst=null;dgEnv(false);closeDg();if(DG.spawned)dgDespawn();DG.leftAt=0;return _ew(s)}}
+/* =================== ZONE DUNGEONS + RAID (data-driven instances) =================== */
+// Instance contract (for the party system):
+//  - P.inst is the id string of the instance the player is in: 'pulpworks' (Creasewood Vale), an id from XDUN below, or 'raid'. null in the open world.
+//  - Every instance mob has u.inst=<id> and a stable u.dgIdx: its index in that dungeon's spawn list (same order every spawn).
+//    Adds summoned during fights get u.dgIdx = 1000 + n (n counts up from 1 per spawn of the instance).
+//  - dgSpawnAllFor(id) (re)spawns an instance's mobs deterministically. xdState(id) is the per-instance state, xdDef(id) the data.
+//  - dgEnterInstance(id) / dgLeaveInstance() enter or leave without the dialog (the party code can call these for members).
+//  - Boss health in the raid scales with partySize() (if defined) when the raid spawns.
+const XD_Z0=3700,XD_BAND=520,XD_HW=150;
+const XDM={};// mob kinds: name, mk, hpK, dmgK, speed, aggro, reach, radius, atk, boss, mech (boss mechanics)
+const XHUM=(race,cls,hex,trim,s)=>()=>{const F=FACTIONS[RACE[race].fac],h=F.hex,t=F.trim;F.hex=hex;F.trim=trim;try{const r=buildHero(race,cls,0,{head:{rar:1},shoulders:{rar:1},chest:{rar:1}},RACE[race].fac);if(s)r.g.scale.setScalar(s);return r}finally{F.hex=h;F.trim=t}};
+const XK=(id,o)=>{XDM[id]=Object.assign({speed:5.5,aggro:11,reach:2.4,radius:.9,atk:2.2,hpK:1.6,dmgK:1.5},o)};
+const XB=(id,o)=>XK(id,Object.assign({boss:1,elite:1,aggro:15,hpK:4.6,dmgK:1.6,speed:5,reach:3.4,radius:1.8,atk:2.4},o));
+// --- Rootbound Archive (Westwold Woods)
+XK('bookwyrm',{name:'Book Wyrm',mk:()=>beast({col:0x6b8f4a,col2:0x3f5a2c,s:.78,eye:0xc8f07a}),speed:7,radius:.8,hpK:1.3});
+XK('shelfgolem',{name:'Shelf Golem',mk:()=>dgGolem({col:0x8a6a44,col2:0x5a4630,s:.95,eye:0xc8f07a}),speed:4,radius:1.2,reach:2.6,hpK:1.9,dmgK:1.7});
+XB('mossquill',{name:'Librarian Mossquill',human:1,mk:XHUM('mossback','totem',0x4f6a3a,0xc8b070,1.35),mech:['slam','adds'],addKind:'bookwyrm',radius:1.2,reach:3});
+XB('bough',{name:'Thornbinder Bough',mk:()=>dgGolem({col:0x5e7a3e,col2:0x3a4a2a,s:1.7,jaw:1,eye:0xe0f07a}),mech:['rain','enrage']});
+XB('elderroot',{name:'The Elder Root',mk:()=>dgGolem({col:0x7a5a3a,col2:0x4a3a26,s:2.2,cork:1,eye:0x9fe07a}),mech:['nova','lanes'],hpK:5.4,speed:3.5,reach:4,radius:2.2});
+// --- Chalkdown Barrows (Southfold Downs)
+XK('barrowhound',{name:'Barrow Hound',mk:()=>beast({col:0xd8d0c0,col2:0x8a8070,s:.8,eye:0x7fd6c8}),speed:7.5,radius:.8,hpK:1.3});
+XK('chalkwight',{name:'Chalk Wight',mk:XHUM('stoneborn','warden',0xcfc8b8,0x6a6458),human:1});
+XB('hollin',{name:'Barrow-King Hollin',human:1,mk:XHUM('stoneborn','warden',0xb8ae98,0xd9a21b,1.45),mech:['slam','enrage'],radius:1.3,reach:3});
+XB('chalkmare',{name:'The Chalk Mare',mk:()=>beast({col:0xe8e2d4,col2:0x9a9080,s:1.9,eye:0x7fd6c8}),mech:['lanes'],speed:6});
+XB('sellet',{name:'Grave-Warden Sellet',mk:()=>dgGolem({col:0xc8c0b0,col2:0x8a8476,s:2,apron:0,jaw:1,eye:0x7fd6c8}),mech:['shield','adds'],addKind:'barrowhound',hpK:5.2,speed:4});
+// --- Mossgrave Crypt (Mossgrave Hollows)
+XK('cryptbeetle',{name:'Crypt Beetle',mk:()=>beetle({col:0x4a6a4a,col2:0x2a3a2a,s:1.1,eye:0xb0ffb0}),speed:6,radius:.9});
+XK('mossghoul',{name:'Moss Ghoul',mk:()=>dgGolem({col:0x6a8a5a,col2:0x3f5a3a,gloss:1,s:.9,eye:0xb0ffb0}),speed:4.5,radius:1.1,hpK:1.8});
+XB('grime',{name:'Sexton Grime',human:1,mk:XHUM('mossback','lantern',0x3a4a3a,0x8ab07a,1.4),mech:['adds','rain'],addKind:'cryptbeetle',radius:1.2,reach:3});
+XB('lichen',{name:'The Lichen Mother',mk:()=>dgGolem({col:0x7aa86a,col2:0x4a6a3a,gloss:1,cork:1,s:2,eye:0xd0ffb0}),mech:['nova','shield']});
+XB('gravemoss',{name:'Old Grave-Moss',mk:()=>beetle({col:0x3a5a3a,col2:0x1f2f1f,s:3,eye:0xd0ffb0}),mech:['slam','enrage'],hpK:5.4,radius:2.4,reach:4});
+// --- Drowned Scriptorium (Inkmarsh Fens)
+XK('inkeel',{name:'Ink Eel',mk:()=>beast({col:0x23284a,col2:0x141826,s:.72,eye:0x7fe3f0,ink:1}),speed:7,radius:.8,hpK:1.3});
+XK('drownscribe',{name:'Drowned Scribe',mk:XHUM('inkfolk','foldmage',0x2a3a5a,0x7fc8f0),human:1});
+XB('sodden',{name:'Abbot Sodden',human:1,mk:XHUM('inkfolk','lantern',0x1f2a44,0x7fc8f0,1.4),mech:['rain','shield'],radius:1.2,reach:3});
+XB('leviathan',{name:'The Quill Leviathan',mk:()=>beast({col:0x1a2040,col2:0x0e1226,s:2.1,eye:0x7fe3f0,ink:1}),mech:['lanes','adds'],addKind:'inkeel',speed:6});
+XB('mirewell',{name:'Mother Mirewell',mk:()=>dgGolem({col:0x2a3a4a,col2:0x1a2836,gloss:1,cork:1,s:2.3,eye:0x7fe3f0}),mech:['nova','enrage'],hpK:5.4,speed:3.6,radius:2.3,reach:4});
+// --- Briarheart Warren (Thornpage Wilds)
+XK('thornbeast',{name:'Thornback',mk:()=>beast({col:0x6a4a3a,col2:0x3a2a22,s:.85,eye:0xe07a7a,thorns:1}),speed:6.5,radius:.9});
+XK('briarbeetle',{name:'Briar Beetle',mk:()=>beetle({col:0x8a2a2a,col2:0x4a1a1a,s:1.1,eye:0xffb070}),speed:6,radius:.9});
+XB('spinemother',{name:'Spinemother',mk:()=>beast({col:0x5a3a2a,col2:0x2a1a14,s:2,eye:0xff7a6a,thorns:1}),mech:['adds','rain'],addKind:'thornbeast',speed:6});
+XB('brakk',{name:'Knot-Lord Brakk',mk:()=>dgGolem({col:0x6a4a2a,col2:0x3a2a1a,s:2,jaw:1,eye:0xff9a6a}),mech:['slam','shield']});
+XB('briarheart',{name:'The Briar Heart',mk:()=>dgGolem({col:0x8a2a2a,col2:0x4a1a14,gloss:1,s:2.3,eye:0xffd07a}),mech:['nova','lanes','enrage'],hpK:5.6,speed:3.4,radius:2.3,reach:4});
+// --- Ashen Kiln (Ashfold Highlands)
+XK('kilnhound',{name:'Kiln Hound',mk:()=>beast({col:0x5a2a22,col2:0x2a1612,s:.85,eye:0xffa040}),speed:7.5,radius:.9,hpK:1.3});
+XK('slategolem',{name:'Slate Golem',mk:()=>dgGolem({col:0x5a5a62,col2:0x3a3a42,s:1,eye:0xffa040}),speed:4,radius:1.2,hpK:2,dmgK:1.7});
+XB('varr',{name:'Kilnmaster Varr',human:1,mk:XHUM('emberkin','warden',0x5a2a1a,0xffa040,1.45),mech:['slam','adds'],addKind:'kilnhound',radius:1.3,reach:3});
+XB('bellows',{name:'The Bellows Beast',mk:()=>dgGolem({col:0x6a5a4a,col2:0x3a2a1e,s:2.1,apron:1,jaw:1,eye:0xffa040}),mech:['lanes'],speed:4});
+XB('ashka',{name:'Cinderwife Ashka',human:1,mk:XHUM('emberkin','foldmage',0x3a1a14,0xff7a2a,1.45),mech:['rain','nova','enrage'],hpK:5.4,radius:1.3,reach:3});
+// --- Cinderforge Depths (Cinderreach)
+XK('magmabeetle',{name:'Magma Beetle',mk:()=>beetle({col:0x3a1a12,col2:0x1a0a08,s:1.2,eye:0xff6a2a}),speed:6,radius:1});
+XK('forgeborn',{name:'Forgeborn',mk:()=>dgGolem({col:0x3a3434,col2:0x1e1a1a,s:1.05,eye:0xff6a2a}),speed:4.2,radius:1.2,hpK:2,dmgK:1.7});
+XB('anvil',{name:'The Anvil Warden',mk:()=>dgGolem({col:0x4a4a52,col2:0x2a2a30,s:2.1,jaw:1,eye:0xff6a2a}),mech:['slam','shield'],speed:4});
+XB('maw',{name:'Molten Maw',mk:()=>beast({col:0x2a120c,col2:0x140806,s:2.2,eye:0xffb040,bear:1}),mech:['rain','lanes'],speed:5.5});
+XB('ignis',{name:'Forgefather Ignis',human:1,mk:XHUM('emberkin','totem',0x2a1410,0xff5a1a,1.6),mech:['nova','adds','enrage'],addKind:'magmabeetle',hpK:5.8,radius:1.5,reach:3.4});
+// --- Gilded Vault (Gilded Barrens)
+XK('goldbeetle',{name:'Gilded Scarab',mk:()=>beetle({col:0xc89a2a,col2:0x6a4a14,s:1.1,eye:0xfff0a0}),speed:6.2,radius:.9});
+XK('vaultguard',{name:'Vault Guard',mk:XHUM('stoneborn','warden',0x8a6a1a,0xffe27a),human:1,hpK:1.9});
+XB('aurel',{name:'Treasurer Aurel',human:1,mk:XHUM('waxborn','foldmage',0x6a4a14,0xffe27a,1.45),mech:['shield','adds'],addKind:'goldbeetle',radius:1.3,reach:3});
+XB('coingolem',{name:'The Coin Golem',mk:()=>dgGolem({col:0xd4a83a,col2:0x8a6a1a,s:2.3,jaw:1,eye:0xfff0a0}),mech:['slam','lanes'],speed:3.6,radius:2.3,reach:4});
+XB('sphinx',{name:'The Gilt Sphinx',mk:()=>beast({col:0xd8b04a,col2:0x8a6a24,s:2.2,eye:0x7fe3f0,bear:1}),mech:['nova','rain','enrage'],hpK:5.8,speed:5.5});
+// --- Raid: Crown of Folds
+XK('citadelknight',{name:'Citadel Knight',mk:XHUM('stoneborn','warden',0x4a2a6a,0xe8c766,1.15),human:1,hpK:2.6,dmgK:1.8,radius:1});
+XK('papergolem',{name:'Folded Sentinel',mk:()=>dgGolem({col:0xf0e8d8,col2:0xb8ae98,s:1.2,eye:0xb070ff}),speed:4,radius:1.3,hpK:3,dmgK:1.9,reach:2.8});
+XB('colossus',{name:'The Paper Colossus',mk:()=>dgGolem({col:0xf4ecd8,col2:0xc8bca4,s:3,jaw:1,eye:0xb070ff}),mech:['slam','lanes','adds'],addKind:'papergolem',hpK:16,dmgK:1.9,speed:3.2,radius:3,reach:5});
+XB('vellum',{name:'High Scribe Vellum',human:1,mk:XHUM('inkfolk','foldmage',0x3a1a5a,0xe8c766,1.6),mech:['rain','shield','adds'],addKind:'citadelknight',hpK:15,dmgK:1.9,radius:1.5,reach:3.4});
+XB('wyrm',{name:'The Origami Wyrm',mk:()=>beast({col:0x6a3a9a,col2:0x3a1a5a,s:2.6,eye:0xffe27a,ink:1}),mech:['nova','lanes','enrage'],hpK:17,dmgK:2,speed:6,radius:2.6,reach:4.4});
+XB('sovereign',{name:'The Folded Sovereign',human:1,mk:XHUM('waxborn','warden',0x2a1240,0xffe27a,2),mech:['slam','nova','rain','shield','adds','enrage'],addKind:'citadelknight',hpK:22,dmgK:2.1,radius:1.9,reach:3.8});
+
+// dungeon data. lv is set from the zone at startup: [zone max, zone max + 2]. pref: preferred portal offset from the zone centre.
+const XDUN=[
+ {id:'rootarchive',zone:'west',name:'The Rootbound Archive',short:'Archive',loot:'Rootbound',blurb:'A buried library where the roots of Westwold have pushed through every shelf.',style:'roots',
+  floor:0x9a8a68,wall:0xa8b090,deco:0x6a5238,acc:0x9fe07a,bg:0x141a12,trash:['bookwyrm','shelfgolem'],bosses:[['mossquill','Reading Room'],['bough','Bindery'],['elderroot','Root Heart']],pref:[-40,50]},
+ {id:'chalkbarrow',zone:'south',name:'Chalkdown Barrows',short:'Barrow',loot:'Barrow',blurb:'Old kings sleep under the downs in halls of chalk, and they do not sleep well.',style:'barrow',
+  floor:0xd8d0bc,wall:0xe8e2d2,deco:0x8a8070,acc:0xffd9a0,bg:0x1a1814,trash:['barrowhound','chalkwight'],bosses:[['hollin','Throne Barrow'],['chalkmare','Mare Gallery'],['sellet','Last Barrow']],pref:[50,40]},
+ {id:'mossgrave',zone:'moss',name:'Mossgrave Crypt',short:'Crypt',loot:'Mossgrave',blurb:'The deepest graves of the hollows, grown over with glowing moss.',style:'crypt',
+  floor:0x7a8a6a,wall:0x9aa88a,deco:0x4a5a3a,acc:0x7fe3a0,bg:0x0f1810,trash:['cryptbeetle','mossghoul'],bosses:[['grime','Sexton\'s Vault'],['lichen','Lichen Pool'],['gravemoss','Ossuary']],pref:[-50,-40]},
+ {id:'drownedink',zone:'fens',name:'The Drowned Scriptorium',short:'Scriptorium',loot:'Drowned',blurb:'A monastery that sank into the fen, its scribes still writing in the dark water.',style:'drowned',
+  floor:0x5a6a72,wall:0x8098a4,deco:0x2a3a44,acc:0x7fc8f0,bg:0x0c141a,trash:['inkeel','drownscribe'],bosses:[['sodden','Chapter House'],['leviathan','Flooded Nave'],['mirewell','Ink Well']],pref:[60,40]},
+ {id:'briarheart',zone:'thorn',name:'Briarheart Warren',short:'Warren',loot:'Briarheart',blurb:'Tunnels of living briar that lead down to the heart of the Thornpage Wilds.',style:'thorn',
+  floor:0x6a5a4a,wall:0x8a6a5a,deco:0x4a2a1e,acc:0xff8a7a,bg:0x1a0f0e,trash:['thornbeast','briarbeetle'],bosses:[['spinemother','Nursery'],['brakk','Knot Hall'],['briarheart','The Heart']],pref:[40,-50]},
+ {id:'ashkiln',zone:'ash',name:'The Ashen Kiln',short:'Kiln',loot:'Kilnfired',blurb:'A huge kiln dug into the highlands, where slate is baked into soldiers.',style:'kiln',
+  floor:0x6a625e,wall:0x8a827a,deco:0x3a3230,acc:0xffa040,bg:0x1a1210,trash:['kilnhound','slategolem'],bosses:[['varr','Firing Floor'],['bellows','Bellows Room'],['ashka','Kiln Mouth']],pref:[-50,60]},
+ {id:'cinderforge',zone:'cinder',name:'Cinderforge Depths',short:'Forge',loot:'Cinderforged',blurb:'Forges under Cinderreach that have burned for a thousand years.',style:'forge',
+  floor:0x4a4240,wall:0x6a5a54,deco:0x2a2220,acc:0xff6a2a,bg:0x1a0c08,trash:['magmabeetle','forgeborn'],bosses:[['anvil','Anvil Hall'],['maw','Magma Channel'],['ignis','Great Forge']],pref:[-40,-50]},
+ {id:'gildvault',zone:'gild',name:'The Gilded Vault',short:'Vault',loot:'Gilded',blurb:'The treasury of a vanished paper empire, still guarded.',style:'vault',
+  floor:0xc8b48a,wall:0xe0d0a8,deco:0x8a6a2a,acc:0xffe27a,bg:0x1a160c,trash:['goldbeetle','vaultguard'],bosses:[['aurel','Counting House'],['coingolem','Coin Hall'],['sphinx','Sphinx Gate']],pref:[-50,-40]},
+ {id:'raid',zone:'gild',raid:1,name:'Crown of Folds',short:'Citadel',loot:'Crowned',blurb:'The floating citadel of the Folded Sovereign. A raid for up to 5 players.',style:'citadel',
+  floor:0xd8cce8,wall:0xe8e0f0,deco:0x4a2a6a,acc:0xb070ff,bg:0x120c1a,trash:['citadelknight','papergolem'],bosses:[['colossus','Outer Bastion'],['vellum','Scriptorium of Crowns'],['wyrm','Wyrm Roost'],['sovereign','Throne of Folds']],pref:[55,55]}];
+const XDEF={};XDUN.forEach((d,i)=>{d.z0=XD_Z0+i*XD_BAND;XDEF[d.id]=d;const Z=ZONES.find(z=>z.id===d.zone);const mx=Z?Z.lv[1]:20;d.lv=d.raid?[LCAP+2,LCAP+4]:[mx,mx+2]});
+const XST={};
+function xdState(id){if(id==='pulpworks')return DG;return XST[id]||(XST[id]={spawned:false,leftAt:0,bosses:[],cleared:false,lvOff:0,addN:0,built:false,inFight:false})}
+function xdDef(id){return XDEF[id]||(id==='pulpworks'?{id,name:DG.name}:null)}
+const xdIn=(x,z)=>Math.abs(x)<XD_HW&&z>XD_Z0-60&&z<XD_Z0+XDUN.length*XD_BAND;
+const xdAt=z=>XDUN[clamp(Math.floor((z-XD_Z0+60)/XD_BAND),0,XDUN.length-1)];
+const xdCur=()=>P.inst&&XDEF[P.inst]||null;
+// ---- layout: entry hall, then per boss: corridor, trash hall, corridor, boss room
+function xdLayout(d){if(d.rooms)return d.rooms;const L=[],k=d.raid?1.25:1;let z=d.z0;
+ const add=(w,dd,n,t,extra)=>{const r=Object.assign({x0:-w*k/2,x1:w*k/2,z0:z,z1:z+dd*k,n,t},extra||{});L.push(r);z=r.z1;return r};
+ add(14,16,d.short+' Gate','start');
+ d.bosses.forEach(([b,lair],i)=>{const last=i===d.bosses.length-1;add(8,18,'Passage','cor');add(24,24,d.short+(i?' Halls':' Hall'),'trash',{pi:i});add(8,14,'Passage','cor',{guard:i});add(last?34:30,last?40:32,lair,'boss',{boss:i})});
+ L.forEach((r,i)=>{const w=r.x1-r.x0,p=L[i-1],n=L[i+1];r.eLo=!!(p&&p.x1-p.x0>=w);r.eHi=!!(n&&n.x1-n.x0>=w)});
+ d.rooms=L;d.start={x:0,z:d.z0+8};d.exit={x:0,z:d.z0+2.6};d.end={x:0,z:L[L.length-1].z1-2.8};return L}
+XDUN.forEach(xdLayout);
+function xdRoom(d,x,z){for(const r of d.rooms)if(z>=r.z0&&z<=r.z1&&x>=r.x0-1&&x<=r.x1+1)return r;return d.rooms[0]}
+function xdClamp(o,r){const d=xdAt(o.z);let best=null,bd=1e9;for(const R0 of d.rooms){const x=clamp(o.x,R0.x0+r,R0.x1-r),z=clamp(o.z,R0.z0+(R0.eLo?-r:r),R0.z1+(R0.eHi?r:-r)),dd=(x-o.x)**2+(z-o.z)**2;if(dd<bd){bd=dd;best=[x,z]}if(dd===0)break}
+ if(best){o.x=best[0];o.z=best[1]}}
+// spawn list: [kind, x, z, pack, bossIndex]
+function xdSpawns(d){if(d.spawns)return d.spawns;const S=[],raid=!!d.raid;let pk=1;
+ for(const r of d.rooms){const zc=(r.z0+r.z1)/2,w=r.x1-r.x0;
+  if(r.t==='trash'){const a=d.trash[0],b=d.trash[1];const p1=pk++,p2=pk++;
+   S.push([a,-w*.22,zc-4,p1],[b,0,zc-6,p1],[a,w*.22,zc-4,p1]);if(raid)S.push([b,0,zc-1,p1]);
+   S.push([b,-w*.28,zc+6,p2],[a,w*.28,zc+6,p2]);if(raid)S.push([a,0,zc+7,p2])}
+  else if(r.t==='cor'&&r.guard!=null){const p=pk++;S.push([d.trash[1],-1.6,zc,p],[d.trash[0],1.6,zc+1,p])}
+  else if(r.t==='boss')S.push([d.bosses[r.boss][0],0,zc+(r.z1-r.z0)*.18,0,r.boss])}
+ d.spawns=S;return S}
+XDUN.forEach(xdSpawns);
+// ---- materials (shared, tinted by vertex colour)
+let XM=null;
+function xdMats(){if(XM)return XM;XM={wall:new T.MeshLambertMaterial({vertexColors:true,map:DGX.tex.brick}),floor:new T.MeshPhongMaterial({vertexColors:true,map:DGX.tex.floor,shininess:22,specular:0x2a2a2a}),
+ deco:new T.MeshLambertMaterial({vertexColors:true,map:GRAIN}),wood:new T.MeshLambertMaterial({vertexColors:true,map:DGX.tex.wood}),metal:new T.MeshPhongMaterial({vertexColors:true,map:DGX.tex.metal,shininess:30,specular:0x403a34}),
+ glow:new T.MeshBasicMaterial({vertexColors:true}),out:new T.MeshBasicMaterial({color:0x2b2320,side:T.BackSide}),
+ halo:new T.MeshBasicMaterial({map:DGX.tex.glow,color:0xffffff,transparent:true,opacity:.35,blending:T.AdditiveBlending,depthWrite:false}),
+ water:new T.MeshPhongMaterial({color:0x1c2a36,shininess:160,specular:0xc8d8e8,transparent:true,opacity:.7,depthWrite:false}),
+ shield:new T.MeshBasicMaterial({color:0x9fd8ff,transparent:true,opacity:.28,depthWrite:false,side:T.DoubleSide})};return XM}
+// ---- portals (own list so the Pulpworks pick code never sees them)
+const XPORT=[];
+function xdPortal(x,y,z,ry,s,col){const g=new T.Group();const m=new T.Mesh(new T.CircleGeometry(1,20),new T.MeshBasicMaterial({map:DG_PTEX,color:col||0xffffff,transparent:true,depthWrite:false,side:T.DoubleSide,fog:false}));m.scale.setScalar(s);g.add(m);
+ const ring=new T.Mesh(new T.RingGeometry(s*1.02,s*1.14,20),new T.MeshBasicMaterial({color:0xf2c14e,side:T.DoubleSide}));g.add(ring);g.position.set(x,y,z);g.rotation.y=ry;scene.add(g);const p={g,m};XPORT.push(p);return p}
+// ---- build an instance interior (lazily, on first entry)
+function xdBuild(d){const st=xdState(d.id);if(st.built)return;st.built=true;const mt=xdMats(),rn=mulberry(9000+d.z0),g=new T.Group();g.visible=false;scene.add(g);d.group=g;d.walls=[];d.lights=[];
+ const acc=()=>({p:[],n:[],c:[],u:[]});const F=acc(),W=acc(),WU=acc(),D=acc(),WD=acc(),MT=acc(),GL=acc(),O=acc();
+ const _wv=new T.Vector3(),_wn=new T.Vector3(),_wc=new T.Color();
+ function addWU(a,geo,m4,color,sc){const p=geo.attributes.position,n=geo.attributes.normal;const nm=new T.Matrix3().getNormalMatrix(m4);_wc.setHex(color);
+  for(let i=0;i<p.count;i++){_wv.fromBufferAttribute(p,i).applyMatrix4(m4);_wn.fromBufferAttribute(n,i).applyMatrix3(nm).normalize();a.p.push(_wv.x,_wv.y,_wv.z);a.n.push(_wn.x,_wn.y,_wn.z);a.c.push(_wc.r,_wc.g,_wc.b);
+   const ax=Math.abs(_wn.x),ay=Math.abs(_wn.y),az=Math.abs(_wn.z);let u,v;if(ay>=ax&&ay>=az){u=_wv.x;v=_wv.z}else if(ax>=az){u=_wv.z;v=_wv.y}else{u=_wv.x;v=_wv.y}a.u.push(u/sc,v/sc)}}
+ const M4=(x,y,z,o)=>new T.Matrix4().compose(new T.Vector3(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(o.rx||0,o.ry||0,o.rz||0)),new T.Vector3(o.sx||o.s||1,o.sy||o.s||1,o.sz||o.s||1));
+ const put=(a,geo,col,x,y,z,o={})=>{const m=M4(x,y,z,o);if(o.wu)addWU(a,geo,m,col,o.wu);else addTo(a,geo,m,col);if(o.out)addTo(O,geo,m.clone().multiply(new T.Matrix4().makeScale(1.06,1.06,1.06)),0)};
+ const B=box(1,1,1),WH=d.raid?8.5:6.5,CH=WH+(d.raid?4:3.1),sh=k=>[0xffffff,0xf0ebe4,0xe4ddd2,0xd8d2c8][k&3],tint=(c,k)=>new T.Color(c).multiplyScalar(k).getHex();
+ const L=d.rooms,zA=L[0].z0,zB=L[L.length-1].z1;
+ put(F,B,tint(d.floor,.55),0,-.6,(zA+zB)/2,{sx:60,sy:1,sz:zB-zA+8,wu:4});
+ for(const r of L)put(F,B,d.floor,(r.x0+r.x1)/2,-.06,(r.z0+r.z1)/2,{sx:r.x1-r.x0+.2,sy:.12,sz:r.z1-r.z0+.2,wu:4});
+ const wallSeg=(x0,z0,x1,z1)=>{const Ln=Math.hypot(x1-x0,z1-z0);if(Ln<.05)return;const n=Math.max(1,Math.round(Ln/3));const hz=Math.abs(z1-z0)<.01;
+  for(let i=0;i<n;i++){const t0=i/n,t1=(i+1)/n,cx=x0+(x1-x0)*(t0+t1)/2,cz=z0+(z1-z0)*(t0+t1)/2,l=Ln/n;const k=(i+Math.abs(cx|0)+Math.abs(cz|0));const wc=new T.Color(d.wall).multiply(new T.Color(sh(k))).getHex();
+   put(W,B,wc,cx,WH/2,cz,{sx:hz?l+.02:1,sy:WH,sz:hz?1:l+.02,wu:4});put(WU,B,tint(wc,.85),cx,WH+(CH-WH)/2,cz,{sx:hz?l+.02:1,sy:CH-WH,sz:hz?1:l+.02,wu:4});
+   put(D,B,d.deco,cx,.2,cz,{sx:hz?l+.04:1.1,sy:.4,sz:hz?1.1:l+.04})}
+  put(D,B,tint(d.deco,1.3),(x0+x1)/2,WH+.12,(z0+z1)/2,{sx:hz?Ln+.1:1.3,sy:.25,sz:hz?1.3:Ln+.1})};
+ L.forEach((r,i)=>{const hw=.5;wallSeg(r.x0-hw,r.z0,r.x0-hw,r.z1);wallSeg(r.x1+hw,r.z0,r.x1+hw,r.z1);const prev=L[i-1],next=L[i+1];
+  for(const [zz,nb] of[[r.z0-hw,prev],[r.z1+hw,next]]){if(!nb){wallSeg(r.x0-1,zz,r.x1+1,zz);continue}if(nb.x0<=r.x0)continue;wallSeg(r.x0-1,zz,nb.x0-1,zz);wallSeg(nb.x1+1,zz,r.x1+1,zz)}});
+ const ceil=G('dgceil',()=>{const g=new T.PlaneGeometry(1,1);g.rotateX(Math.PI/2);return g});
+ for(const r of L)put(WD,ceil,tint(d.wall,.55),(r.x0+r.x1)/2,CH,(r.z0+r.z1)/2,{sx:r.x1-r.x0+2.2,sz:r.z1-r.z0+.4,wu:3});
+ // beams across the ceiling, pillars along wide rooms
+ for(const r of L){const w=r.x1-r.x0;for(let z=r.z0+3;z<r.z1-1;z+=6)put(WD,B,tint(d.deco,1.4),0,CH-.35,z,{sx:w+2,sy:.5,sz:.5,wu:2});
+  if(w>12)for(let z=r.z0+4;z<r.z1-2;z+=8)for(const s of[-1,1]){put(W,B,tint(d.wall,.9),s*(r.x1-.4),WH/2,z,{sx:1.1,sy:WH,sz:1.1,wu:4});put(D,B,tint(d.deco,1.2),s*(r.x1-.4),.3,z,{sx:1.5,sy:.6,sz:1.5,out:1});put(D,B,tint(d.deco,1.2),s*(r.x1-.4),WH-.2,z,{sx:1.4,sy:.4,sz:1.4})}}
+ // braziers / glowing things + halos
+ const glowAt=(x,y,z,s,col)=>{put(GL,ico(.4),col,x,y,z,{s})};
+ const brazier=(x,z)=>{put(MT,cyl(.5,.35,.9,8),tint(d.deco,1.1),x,.45,z,{out:1});put(MT,cyl(.75,.55,.3,8),tint(d.deco,1.3),x,1.05,z,{out:1});glowAt(x,1.45,z,1.1,d.acc)};
+ for(const r of L){if(r.t==='cor'){glowAt(r.x0+.2,WH*.55,(r.z0+r.z1)/2,.6,d.acc);glowAt(r.x1-.2,WH*.55,(r.z0+r.z1)/2,.6,d.acc);continue}
+  const w=r.x1-r.x0;for(const s of[-1,1])brazier(s*(w/2-2.2),r.z0+3);if(r.t==='boss')for(const s of[-1,1])brazier(s*(w/2-2.2),r.z1-3)}
+ // style props
+ const S=d.style,cx=(r,f)=>r.x0+(r.x1-r.x0)*f;
+ for(const r of L){if(r.t==='cor')continue;const w=r.x1-r.x0,zc=(r.z0+r.z1)/2,n=r.t==='boss'?4:r.t==='start'?2:3;
+  for(let k=0;k<n;k++){const side=k%2?1:-1,x=side*(w/2-1.6-rn()*1.2),z=r.z0+4+rn()*(r.z1-r.z0-8);
+   if(S==='roots'){put(WD,B,0x6a4a2e,x,1.6,z,{sx:.6,sy:3.2,sz:2.6,out:1});for(let b=0;b<3;b++)put(D,B,[0x8a3a2a,0x2a5a8a,0x5a7a3a][b],x-side*.32,.7+b*.95,z,{sx:.2,sy:.7,sz:2.2});
+    put(D,cyl(.25,.5,5,6),0x5a4028,x-side*2,2.4,z+1.5,{rz:side*.5,rx:.2,out:1});put(GL,ico(.3),0xc8f07a,x-side*2.5,.4,z-1,{sy:.6});put(D,cone(.5,.3,8),0x9fe07a,x-side*2.5,.75,z-1)}
+   else if(S==='barrow'){put(D,B,0xe0d8c8,x,1.6,z,{sx:.9,sy:3.2,sz:1.4,ry:rn()*.4,out:1});put(D,cyl(.4,.5,.9,8),0xb8a888,x-side*1.8,.45,z+1,{out:1});put(D,ico(.25),0xf4ecd8,x-side*1.8,1.05,z+1)}
+   else if(S==='crypt'){put(D,B,0x6a7a6a,x-side*.6,.5,z,{sx:1.4,sy:1,sz:3,out:1});put(D,B,0x8a9a8a,x-side*.6,1.08,z,{sx:1.5,sy:.16,sz:3.1});put(D,ico(.6),0x5a8a4a,x,.15,z+2,{sy:.25,sx:1.6,sz:1.4});put(GL,cyl(.06,.06,.4,4),0xd0ffb0,x-side*.6,1.4,z-1)}
+   else if(S==='drowned'){put(WD,B,0x4a5a64,x,1.4,z,{sx:.6,sy:2.8,sz:2.4,rz:side*.12,out:1});put(D,cone(.12,1.6,4),0x4a6a5a,x-side*1.5,.8,z+1.2);put(D,cone(.12,1.3,4),0x5a7a6a,x-side*1.8,.65,z+1.6)}
+   else if(S==='thorn'){for(let t=0;t<4;t++)put(D,cone(.22,1.8+rn(),5),0x5a2a1e,x+(rn()-.5)*1.6,.8,z+(rn()-.5)*1.6,{rx:(rn()-.5)*.8,rz:(rn()-.5)*.8,out:1});put(D,ico(.7),0x3a4a2a,x,.4,z,{sy:.6})}
+   else if(S==='kiln'){put(MT,B,0x5a5250,x,1.3,z,{sx:2,sy:2.6,sz:2.2,out:1});put(GL,B,0xff8a2a,x-side*1.02,.9,z,{sx:.05,sy:.9,sz:1.2});put(D,cone(.9,.6,7),0x8a8480,x-side*2,.3,z+2)}
+   else if(S==='forge'){put(MT,B,0x2a2626,x,.55,z,{sx:1.4,sy:.7,sz:.9,out:1});put(MT,B,0x3a3434,x,1.05,z,{sx:1.8,sy:.3,sz:.6});put(D,cyl(.05,.05,WH,4),0x3a3434,x-side*.5,WH/2+.5,z+.4)}
+   else if(S==='vault'){put(D,ico(.8),0xe8c04a,x,.35,z,{sy:.5,sx:1.3,out:1});put(D,cyl(.3,.3,.15,10),0xffd86a,x-side*1.4,.1,z+1);put(WD,B,0x8a2a2a,x+side*.35,WH*.55,z,{sx:.1,sy:3,sz:1.4})}
+   else if(S==='citadel'){put(D,cyl(.7,.8,WH,8),0xe8e0f0,x,WH/2,z,{out:1});put(GL,ico(.35),0xb070ff,x,WH*.62,z,{s:1.2});put(WD,B,0x4a2a6a,x-side*.75,WH*.5,z,{sx:.08,sy:3.4,sz:1.2})}}
+  // floor features: channels of lava / water, lanes of thorn, gold piles
+  if(r.t==='boss'||r.t==='trash'){if(S==='forge')for(const s of[-1,1])put(GL,B,0xff5a1a,s*(w/2-.6),.02,zc,{sx:.8,sy:.06,sz:r.z1-r.z0-2});
+   if(S==='drowned'){const pa={p:[],n:[],c:[],u:[]};addTo(pa,B,M4(0,.04,zc,{sx:w*.5,sy:.02,sz:(r.z1-r.z0)*.5}),0xffffff);const wm=buildMerged(pa,mt.water,false);scene.remove(wm);wm.renderOrder=1;g.add(wm)}
+   if(S==='citadel'&&r.t==='boss')put(D,B,0x4a2a6a,0,.05,zc,{sx:w*.35,sy:.04,sz:(r.z1-r.z0)*.7})}}
+ const mk=(a,mat,shadow)=>{if(!a.p.length)return null;const m=buildMerged(a,mat,shadow);scene.remove(m);g.add(m);return m};
+ const wm=mk(W,mt.wall,true);d.walls.push(wm);d.walls.push(mk(WU,mt.wall,false));const fm=mk(F,mt.floor,false);fm.receiveShadow=true;
+ mk(D,mt.deco,true);mk(WD,mt.wood,true);mk(MT,mt.metal,true);mk(GL,mt.glow,false);mk(O,mt.out,false);
+ // lights: one per boss room (phones: the last only)
+ const bossRooms=L.filter(r=>r.t==='boss');(DGX.lowFx?bossRooms.slice(-1):bossRooms.slice(-3)).forEach(r=>{const l=new T.PointLight(d.acc,1.25,34,1.6);l.position.set(0,WH-.8,(r.z0+r.z1)/2);l.userData.xd=d.id;l.visible=false;scene.add(l);d.lights.push(l)});
+ {const l=new T.PointLight(d.acc,.9,22,1.6);l.position.set(0,4,d.z0+8);l.userData.xd=d.id;l.visible=false;scene.add(l);d.lights.push(l)}
+ // portals inside: exit at the start, a second exit appears when the last boss falls
+ d.pIn=xdPortal(0,1.9,d.z0+1.2,0,1.6,d.acc);d.pEnd=xdPortal(0,1.9,zB-1.4,0,1.6,d.acc);d.pEnd.g.visible=false}
+// ---- environment
+const XENV={cur:null,saved:null};
+function xdEnv(d){const id=d?d.id:null;if(XENV.cur===id)return;
+ if(XENV.saved){const s=XENV.saved;scene.background.copy(s.bg);scene.fog.color.copy(s.fc);scene.fog.near=s.fn;scene.fog.far=s.ff;for(const [o,i] of s.l)o.intensity=i;XENV.saved=null}
+ for(const D0 of XDUN){if(D0.group)D0.group.visible=D0.id===id;for(const l of D0.lights||[])l.visible=D0.id===id;if(D0.pIn){D0.pIn.g.visible=D0.id===id;D0.pEnd.g.visible=D0.id===id&&xdState(D0.id).cleared}}
+ scene.traverse(o=>{if(!o.isPointLight||o.userData.xd!==undefined||o.userData.dg)return;if(id){if(o.userData.xwas===undefined)o.userData.xwas=o.visible;o.visible=false}else if(o.userData.xwas!==undefined){o.visible=o.userData.xwas;delete o.userData.xwas}});
+ if(d){const s={bg:scene.background.clone(),fc:scene.fog.color.clone(),fn:scene.fog.near,ff:scene.fog.far,l:[]};scene.traverse(o=>{if(o.isLight&&!o.isPointLight){s.l.push([o,o.intensity]);o.intensity*=o.isDirectionalLight?.32:.6}});XENV.saved=s;
+  scene.background.setHex(d.bg);scene.fog.color.setHex(d.bg);scene.fog.near=d.raid?22:16;scene.fog.far=d.raid?80:62}
+ XENV.cur=id}
+// ---- spawning
+const xdOff=d=>d.raid?0:Math.max(0,Math.min(LCAP,P.level)-d.lv[1]);
+const xdParty=()=>{try{return typeof partySize==='function'?clamp(partySize()|0,1,5):1}catch(e){return 1}};
+function xdSpawnOne(d,kind,x,z,pack,extra){const D=XDM[kind],st=xdState(d.id);const rig=D.mk();const lo=d.lv[0],hi=d.lv[1];
+ const bi=extra&&extra.bi,lvl=(D.boss?(bi===d.bosses.length-1?hi:hi-1):lo+((extra&&extra.dgIdx|0)%Math.max(1,hi-lo)))+(st.lvOff|0);
+ const u=spawnUnit(Object.assign({kind:'xd_'+kind,dgKind:kind,inst:d.id,pack:pack||0,rig,x,z,name:D.name,face:Math.PI,stationary:1},D,{x,z,level:lvl},extra||{}));
+ u.homeFace=Math.PI;u.respawn=1e12;
+ if(D.boss){u.mt={};u.baseDmg=u.dmg;u.baseSpeed=u.speed;u.adds=0;
+  if(d.raid){const n=st.party||1,hf=.3+.7*(n-1)/4,df=.6+.4*(n-1)/4;u.maxHp=Math.round(u.maxHp*hf);u.hp=u.maxHp;u.dmg*=df;u.baseDmg=u.dmg}}
+ return u}
+function xdDespawn(d){const st=xdState(d.id);for(let i=units.length-1;i>=0;i--){const u=units[i];if(u.inst!==d.id)continue;dgRemoveUnit(u)}
+ st.bosses=[];st.spawned=false;st.cleared=false;st.addN=0;st.inFight=false;if(d.pEnd)d.pEnd.g.visible=false;if(P.inst===d.id){for(const t of DG.tele)scene.remove(t.g);DG.tele.length=0}}
+function dgSpawnAllFor(id){if(id==='pulpworks'){dgSpawnAll();return}const d=XDEF[id];if(!d)return;xdDespawn(d);const st=xdState(id);st.lvOff=xdOff(d);st.party=d.raid?xdParty():1;
+ xdSpawns(d).forEach(([k,x,z,p,bi],i)=>{const u=xdSpawnOne(d,k,x,z,p,{dgIdx:i,bi});if(bi!=null)st.bosses[bi]=u});st.spawned=true}
+const xdBossNames=d=>d.bosses.map(b=>XDM[b[0]].name);
+// ---- entering / leaving
+function xdEnter(d){xdClose();if(P.dead)return;if(d.raid&&P.level<LCAP){err('You must be level '+LCAP+' to enter the raid');return}
+ const st=xdState(d.id);xdBuild(d);
+ if(P.inst===DG.id){P.inst=null;DG.leftAt=performance.now();dgEnv(false)}
+ if(!st.spawned||(st.leftAt&&performance.now()-st.leftAt>15*60000))dgSpawnAllFor(d.id);
+ else{xdResetFight(d,true);for(const u of units)if(u.inst===d.id&&!u.dead){u.hp=u.maxHp;u.state='idle';u.x=u.spawn.x;u.z=u.spawn.z}}
+ P.inst=d.id;xdEnv(d);dgTp(d.start.x,d.start.z,0);
+ const lo=d.lv[0]+(st.lvOff|0),hi=d.lv[1]+(st.lvOff|0);
+ toast(d.name,(st.lvOff?'Scaled to your level: ':'')+'mobs are level '+lo+' to '+hi+'.'+(d.raid?' Bosses tuned for '+(st.party||1)+' player'+((st.party||1)>1?'s':'')+'.':''));log('You enter '+d.name+'.','lg-sys')}
+function xdLeave(){const d=xdCur();xdClose();if(!d)return;const st=xdState(d.id);P.inst=null;st.leftAt=performance.now();xdEnv(null);const o=d.out||{x:d.px,z:d.pz};dgTp(o.x,o.z,d.pry||0);XD.dismissed[d.id]=true;
+ log('You leave '+d.name+'. Progress is kept for 15 minutes.','lg-sys')}
+function dgEnterInstance(id){if(id==='pulpworks'){if(xdCur())xdLeaveQuiet();dgEnter();return}const d=XDEF[id];if(d)xdEnter(d)}
+function dgLeaveInstance(){if(P.inst===DG.id)dgLeave();else if(xdCur())xdLeave()}
+function xdLeaveQuiet(){const d=xdCur();if(!d)return;xdState(d.id).leftAt=performance.now();P.inst=null;xdEnv(null)}
+// ---- dialog (reuses the Pulpworks window)
+const XD={dlg:null,dismissed:{},inited:false};
+function xdClose(){if(!XD.dlg)return;XD.dlg=null;dngW.classList.add('hide')}
+function xdDown(d){const st=xdState(d.id);return st.spawned?st.bosses.filter(u=>u&&u.dead).length:0}
+function xdOpen(d,kind){if(P.dead||mode!=='game')return;XD.dlg={d,kind};const st=xdState(d.id);let h;const lo=d.lv[0],hi=d.lv[1];
+ if(kind==='enter'){const bn=xdBossNames(d);
+  h=`<h2>${esc(d.name)}</h2><p>${esc(d.blurb)} ${d.raid?`Requires level ${LCAP}. Bosses scale to your party size (up to 5 players; you are in a party of ${xdParty()}).`:`Levels ${lo} to ${hi} recommended${P.level>hi?`; above level ${hi} it scales to your level, with stronger mobs and better loot`:''}.`} ${bn.length} bosses: ${esc(bn.join(', '))}.</p>`+
+  (d.raid&&P.level<LCAP?`<p class="warn">The raid is sealed to you: you must be level ${LCAP} to enter. You are level ${P.level}.</p>`:'')+
+  (!d.raid&&P.level<lo-3?`<p class="warn">You are level ${P.level}. This dungeon will be very dangerous for you.</p>`:'')+
+  (st.spawned&&xdDown(d)?`<p>Your progress is saved: ${xdDown(d)} of ${d.bosses.length} bosses defeated. It resets 15 minutes after you leave, or now with Reset.</p>`:'')+
+  (st.spawned&&!d.raid&&xdOff(d)!==(st.lvOff|0)?`<p>This run is set for level ${hi+(st.lvOff|0)}. Reset to rescale it to your level.</p>`:'')+
+  `<div class="btns">${d.raid&&P.level<LCAP?'':'<button class="go" data-d="in">Enter</button>'}${st.spawned?'<button data-d="reset">Reset</button>':''}<button data-d="x">Cancel</button></div>`}
+ else h=`<h2>Leave ${esc(d.name)}?</h2><p>Your progress is kept for 15 minutes after you leave.</p><div class="btns"><button class="go" data-d="out">Leave</button><button data-d="x">Stay</button></div>`;
+ dngW.innerHTML=h;dngW.classList.remove('hide');
+ dngW.querySelectorAll('[data-d]').forEach(b=>b.addEventListener('click',()=>{const a=b.dataset.d;if(a==='in')xdEnter(d);else if(a==='out')xdLeave();else if(a==='reset'){xdDespawn(d);log(d.name+' has been reset.','lg-sys');xdOpen(d,'enter')}else{xdClose();XD.dismissed[d.id]=true}}))}
+function xdNear(){const d=xdCur();if(d){if(dist(P,d.exit)<2.4)return{d,kind:'leave'};if(xdState(d.id).cleared&&dist(P,d.end)<2.6)return{d,kind:'leave'};return null}
+ if(P.inst)return null;for(const D0 of XDUN)if(D0.px!=null&&Math.hypot(P.x-D0.px,P.z-D0.pz)<4.2)return{d:D0,kind:'enter'};return null}
+addEventListener('keydown',e=>{if(mode!=='game'||e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')return;
+ if(e.code==='KeyF'){const k=xdNear();if(k&&!lootNearCheck()){e.stopImmediatePropagation();e.preventDefault();xdOpen(k.d,k.kind)}}
+ else if(e.code==='Escape'&&XD.dlg){e.stopImmediatePropagation();const d=XD.dlg.d;xdClose();XD.dismissed[d.id]=true}},true);
+// ---- boss mechanics
+function xdResetFight(d,quiet){const st=xdState(d.id);for(const u of st.bosses){if(!u||u.dead)continue;u.hp=u.maxHp;u.mt={};u.adds=0;u.enraged=false;u.dmg=u.baseDmg;u.speed=u.baseSpeed;u.stunT=u.rootT=u.slowT=0;xdShieldOff(u)}
+ for(let i=units.length-1;i>=0;i--){const u=units[i];if(u.inst===d.id&&u.dgAdd)dgRemoveUnit(u)}if(P.inst===d.id){for(const t of DG.tele)scene.remove(t.g);DG.tele.length=0}}
+function xdShieldOff(u){u.xdShield=0;if(u.shieldMesh){u.obj.remove(u.shieldMesh);u.shieldMesh=null}}
+function xdTick(dt){const d=xdCur();
+ // leash: anything still chasing outside its instance gives up
+ for(const D0 of XDUN){const st=XST[D0.id];if(!st||!st.spawned)continue;
+  for(const u of units)if(u.inst===D0.id&&!u.dead&&u.state==='chase'&&(P.inst!==D0.id||dist(P,u)>Math.max(40,u.aggro*2.5)))u.state='return';
+  let fight=false;for(const u of st.bosses)if(u&&!u.dead&&u.state==='chase')fight=true;if(st.inFight&&!fight)xdResetFight(D0);st.inFight=fight}
+ if(!d||P.dead)return;const st=xdState(d.id);
+ for(const u of st.bosses){if(!u||u.dead||u.state!=='chase')continue;const t=u.mt,f=u.hp/u.maxHp,big=Math.max(u.dmg*2.6,P.maxHp*.17),room=xdRoom(d,u.spawn.x,u.spawn.z);
+  const tick=(k,cd,first)=>{t[k]=(t[k]??first??cd)-dt;if(t[k]<=0){t[k]=cd;return true}return false};
+  for(const m of u.mech){
+   if(m==='slam'&&tick('slam',8,4)){teleCircle(P.x,P.z,3.4,1.6,big,u);floatText(u,'Slam!','x')}
+   else if(m==='nova'&&tick('nova',13,7)){teleCircle(u.x,u.z,7.5,2.3,Math.max(u.dmg*3.2,P.maxHp*.32),u);floatText(u,'Nova!','x');err(u.name+' gathers power. Get away from it!')}
+   else if(m==='rain'&&tick('rain',10,5.5)){teleCircle(P.x,P.z,2.4,1.5,Math.max(u.dmg*2,P.maxHp*.13),u);for(let i=0;i<(d.raid?5:3);i++){const a=R()*6.28,r=3+R()*6;teleCircle(clamp(P.x+Math.sin(a)*r,room.x0+2,room.x1-2),clamp(P.z+Math.cos(a)*r,room.z0+2,room.z1-2),2.4,1.5+R()*.6,Math.max(u.dmg*2,P.maxHp*.13),u)}floatText(u,'Rain!','x')}
+   else if(m==='lanes'&&tick('lanes',f<.5?6:8,6)){const w=room.x1-room.x0,n=5,lw=w/n;const pick=[0,1,2,3,4].sort(()=>R()-.5).slice(0,f<.5?3:2);for(const l of pick){const x0=room.x0+l*lw;teleLane(x0,x0+lw,room.z0+1.5,room.z1-1.5,1.8,Math.max(u.dmg*3,P.maxHp*.28),u)}err(u.name+' marks the floor! Step out of the red lanes.')}
+   else if(m==='adds'){for(const [th,n] of[[.7,1],[.4,2]])if(f<th&&u.adds<n){u.adds=n;const cnt=d.raid?3:2;for(let i=0;i<cnt;i++){const a=i/cnt*6.28,x=clamp(u.x+Math.sin(a)*6,room.x0+2,room.x1-2),z=clamp(u.z+Math.cos(a)*6,room.z0+2,room.z1-2);
+      const ad=xdSpawnOne(d,u.addKind||d.trash[0],x,z,99,{dgAdd:1,dgIdx:1000+(st.addN=(st.addN||0)+1)});ad.state='chase'}log(u.name+' calls for help!','lg-bad')}}
+   else if(m==='enrage'&&!u.enraged&&f<.3){u.enraged=true;u.dmg=u.baseDmg*1.5;u.speed=u.baseSpeed*1.25;floatText(u,'Enraged!','x');toast(u.name+' is enraged!','It hits 50% harder. Finish it quickly.')}
+   else if(m==='shield'){if(u.xdShield>0){t.shT=(t.shT||0)-dt;if(t.shT<=0){xdShieldOff(u)}}else if(tick('shield',d.raid?16:19,9)){u.xdShield=Math.round(u.maxHp*(d.raid?.08:.12));t.shT=8;const sm=new T.Mesh(ico(1),xdMats().shield);sm.scale.setScalar((u.radius||1.5)*1.5);sm.position.y=(u.radius||1.5)*1.1;u.obj.add(sm);u.shieldMesh=sm;floatText(u,'Shielded!','x');err(u.name+' raises a paper shield. Break it!')}}}}
+ // pack pulls
+ const act={};for(const u of units)if(u.inst===d.id&&u.pack&&!u.dead&&u.state==='chase')act[u.pack]=1;
+ for(const u of units)if(u.inst===d.id&&u.pack&&act[u.pack]&&!u.dead&&u.state==='idle')u.state='chase'}
+{const _he=hitEnemy;hitEnemy=function(u,amt,opts){if(u&&!u.dead&&u.xdShield>0&&amt>0){const a=Math.min(u.xdShield,amt);u.xdShield-=a;amt-=a;if(u.xdShield<=0){xdShieldOff(u);floatText(u,'Shield broken!','x')}if(amt<=0){floatText(u,'Absorbed','x');return}}return _he(u,amt,opts)}}
+// ---- loot and xp
+{const _ku=killUnit;killUnit=function(u){_ku(u);const d=u&&XDEF[u.inst];if(!d)return;u.respawn=1e12;const st=xdState(d.id),lo=st.lvOff|0,D=XDM[u.dgKind]||{};
+ if(P.level<LCAP)gainXp(Math.round((40+u.level*14)*(1+u.level/25)*(u.elite?3:1)*(d.raid?.8:.5)));
+ const L=u.loot||(u.loot={coins:0,items:[]});u.lootT=240;L.coins=Math.round(L.coins*(D.boss?(d.raid?4:2.2):1.6));L.items=L.items.filter(it=>it.slot==='junk');
+ const nm=(it,ep)=>{it.name=(ep&&D.boss?D.name.replace(/^The /,'')+"'s ":d.loot+' ')+it.name.split(' ').slice(1).join(' ');return it};
+ const ilv=d.lv[1]+lo+(d.raid?2:0);
+ if(!D.boss){if(!u.dgAdd&&R()<(d.raid?.15:.1))L.items.push(nm(makeItem(ilv-1,R()<(d.raid?.5:.3)?2:1)))}
+ else{const last=st.bosses.indexOf(u)===d.bosses.length-1;
+  if(d.raid){L.items.push(nm(makeItem(ilv+(last?2:0),3),1),nm(makeItem(ilv,R()<.5?3:2),R()<.5));if(last)L.items.push(nm(makeItem(ilv+2,3),1))}
+  else{L.items.push(nm(makeItem(ilv,last&&R()<.4?3:2),last),nm(makeItem(ilv,R()<.5?2:1)))}
+  xdShieldOff(u);for(let i=units.length-1;i>=0;i--){const a=units[i];if(a.inst===d.id&&a.dgAdd&&!a.dead)dgRemoveUnit(a)}
+  log(u.name+' is defeated.','lg-q');
+  if(st.bosses.every(b=>b&&b.dead)){st.cleared=true;if(d.pEnd)d.pEnd.g.visible=true;for(const t of DG.tele)scene.remove(t.g);DG.tele.length=0;toast(d.name+' cleared!','An exit portal opens at the far end.');log(d.name+' is cleared.','lg-q')}}}}
+// ---- per-frame hooks
+{const _uu=updateUnits;updateUnits=function(dt){_uu(dt);if(mode!=='game')return;xdTick(dt)}}
+const _xdRay=new T.Raycaster(),_xdA=new T.Vector3(),_xdB=new T.Vector3();
+function xdCam(d){_xdA.set(P.x,P.y+1.6,P.z);_xdB.copy(camera.position).sub(_xdA);const L=_xdB.length();if(L<.01)return;_xdB.divideScalar(L);_xdRay.set(_xdA,_xdB);_xdRay.far=L;const h=_xdRay.intersectObjects(d.walls.filter(Boolean),false);
+ if(h.length){camera.position.copy(_xdA).addScaledVector(_xdB,Math.max(1.2,h[0].distance-.5));camera.lookAt(_xdA)}}
+function xdBar(d){const st=xdState(d.id);const list=st.bosses.filter(u=>u&&!u.dead&&u.state==='chase');
+ if(!list.length){if(!bossBar.classList.contains('hide'))bossBar.classList.add('hide');return}
+ const html=list.map(u=>`<div class="bn"><span>${esc(u.name)}${u.enraged?' (enraged)':''}</span><span>${Math.ceil(u.hp/u.maxHp*100)}%</span></div><div class="bar"><i style="width:${u.hp/u.maxHp*100}%"></i></div>${u.xdShield>0?`<div class="bnote">Shield: ${Math.ceil(u.xdShield)} left, break it</div>`:''}`).join('');
+ if(bossBar._h!==html){bossBar.innerHTML=html;bossBar._h=html}bossBar.classList.remove('hide')}
+{const _uh=updateHud;updateHud=function(dt){const d=xdCur();if(d)xdCam(d);_uh(dt);if(mode!=='game')return;
+ for(const p of XPORT)if(p.g.visible)p.m.rotation.z+=dt*1.2;
+ const k=xdNear();if(!k){for(const id in XD.dismissed)XD.dismissed[id]=false;if(XD.dlg)xdClose()}
+ else if(!XD.dlg&&!XD.dismissed[k.d.id]&&!P.dead&&!DG.dlg)xdOpen(k.d,k.kind);
+ if(d)xdBar(d)}}
+{const _dm=drawMini;drawMini=function(){const d=xdCur();if(!d)return _dm();mx.setTransform(1,0,0,1,0,0);mx.clearRect(0,0,154,154);mx.fillStyle='#1f1b18';mx.fillRect(0,0,154,154);const s=.62,oz=P.z;const X=x=>77+x*s,Z=z=>77+(z-oz)*s;
+ mx.fillStyle='#8a8478';for(const r of d.rooms)mx.fillRect(X(r.x0),Z(r.z0),(r.x1-r.x0)*s,(r.z1-r.z0)*s);
+ for(const u of units){if(u.inst!==d.id||u.dead)continue;const b=XDM[u.dgKind]&&XDM[u.dgKind].boss;mx.fillStyle=b?'#7a1a12':'#c0392b';mx.beginPath();mx.arc(X(u.x),Z(u.z),b?4:2.5,0,7);mx.fill()}
+ mx.fillStyle='#7fd6c8';mx.fillRect(X(-1.5),Z(d.exit.z)-1,3*s*2,3);if(xdState(d.id).cleared)mx.fillRect(X(-1.5),Z(d.end.z)-1,3*s*2,3);
+ mx.save();mx.translate(X(P.x),Z(P.z));mx.rotate(-P.face+Math.PI);mx.fillStyle='#fff';mx.strokeStyle='#2b2320';mx.lineWidth=1.5;mx.beginPath();mx.moveTo(0,-6);mx.lineTo(4.5,5);mx.lineTo(0,2.5);mx.lineTo(-4.5,5);mx.closePath();mx.fill();mx.stroke();mx.restore()}}
+{const _gh=getH,_sh=standH;getH=function(x,z){return xdIn(x,z)?0:_gh(x,z)};standH=function(x,z){return xdIn(x,z)?0:_sh(x,z)}}
+{const _bt=blinkTo;blinkTo=function(x,z){if(!xdCur())return _bt(x,z);confetti(P.x,P.z,1,12);P.x=x;P.z=z;xdClamp(P,.5);P.y=0;confetti(P.x,P.z,1,12)}}
+{const _zn=zoneName;zoneName=function(){const d=xdCur();if(d)return xdRoom(d,P.x,P.z).n;for(const D0 of XDUN)if(D0.px!=null&&Math.hypot(P.x-D0.px,P.z-D0.pz)<11)return D0.name+(D0.raid?' (raid entrance)':' (entrance)');return _zn()}}
+{const _rp=respawnPlayer;respawnPlayer=function(){const d=xdCur();if(d){const st=xdState(d.id);P.inst=null;st.leftAt=performance.now();xdEnv(null)}_rp();
+ if(d){const o=d.out;P.x=o.x;P.z=o.z;P.y=standH(P.x,P.z);P.face=d.pry||0;yaw=P.face+Math.PI;XD.dismissed[d.id]=true;log('You wake outside '+d.name+'. Your progress is kept for 15 minutes.','lg-sys')}}}
+{const _pk=pick,_dr=new T.Raycaster(),_dm=new T.Vector2();pick=function(cx,cy,act){if(mode==='game'){_dm.set(cx/innerWidth*2-1,-(cy/innerHeight)*2+1);_dr.setFromCamera(_dm,camera);
+  const vis=XPORT.filter(p=>p.g.visible).map(p=>p.m);const h=_dr.intersectObjects(vis,false);if(h.length){const k=xdNear();if(k){xdOpen(k.d,k.kind);return}err('Walk closer to the portal');return}}return _pk(cx,cy,act)}}
+{const _sc=showCreate;showCreate=function(s){xdInit();if(xdCur()){P.inst=null}xdEnv(null);xdClose();return _sc(s)}}
+{const _ew=enterWorld;enterWorld=function(s){xdInit();if(xdCur())P.inst=null;xdEnv(null);xdClose();for(const D0 of XDUN){const st=XST[D0.id];if(st&&st.spawned)xdDespawn(D0);if(st)st.leftAt=0}return _ew(s)}}
+// ---- world portals (placed once the open world, outposts and camps exist)
+function xdInit(){if(XD.inited)return;XD.inited=true;
+ {const _po=pushOut;pushOut=function(o,r){_po(o,r);if(typeof inDg==='function'&&inDg(o.x,o.z))dgClamp(o,r||.5);else if(xdIn(o.x,o.z))xdClamp(o,r||.5)}}
+ const camps=Object.values(FACTIONS).map(f=>f.camp),ops=typeof OUTPOSTS!=='undefined'?OUTPOSTS:[];const used=[];
+ const ok=(x,z,cx,cz)=>{if(Math.abs(x-cx)>100||Math.abs(z-cz)>100)return false;const h=getH(x,z);if(h<WL+.6)return false;
+  for(const [a,b] of[[3,0],[-3,0],[0,3],[0,-3],[5,5],[-5,-5]])if(Math.abs(getH(x+a,z+b)-h)>1.6||getH(x+a,z+b)<WL+.4)return false;
+  if(camps.some(c=>Math.hypot(x-c.x,z-c.z)<45)||ops.some(o=>Math.hypot(x-o.x,z-o.z)<30)||used.some(p=>Math.hypot(x-p[0],z-p[1])<40))return false;
+  if(Math.hypot(x-DUNGEON.x,z-DUNGEON.z)<40)return false;if(typeof roadD==='function'&&roadD(x,z)<7)return false;
+  for(const c of colliders)if(Math.abs(c.x-x)<c.r+6&&Math.abs(c.z-z)<c.r+6)return false;
+  for(const u of units)if((u.giver||u.npc)&&Math.hypot(u.x-x,u.z-z)<20)return false;return true};
+ const mt=xdMats(),A={p:[],n:[],c:[],u:[]},O={p:[],n:[],c:[],u:[]};
+ const M4=(x,y,z,o)=>new T.Matrix4().compose(new T.Vector3(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(0,o.ry||0,0)),new T.Vector3(o.sx||1,o.sy||1,o.sz||1));
+ const put=(geo,col,x,y,z,o={})=>{const m=M4(x,y,z,o);addTo(A,geo,m,col);addTo(O,geo,m.clone().multiply(new T.Matrix4().makeScale(1.07,1.07,1.07)),0)};
+ const mmc=typeof mmBase!=='undefined'?mmBase.getContext('2d'):null,mst=SIZE/MMS;
+ for(const d of XDUN){const Z=ZONES.find(z=>z.id===d.zone);if(!Z)continue;const cx=Z.i*ZS,cz=Z.j*ZS;let spot=null;
+  for(let r=0;r<=90&&!spot;r+=4)for(let a=0;a<24&&!spot;a++){const an=a/24*6.283+r*.1;const x=cx+d.pref[0]+Math.sin(an)*r,z=cz+d.pref[1]+Math.cos(an)*r;if(ok(x,z,cx,cz))spot=[x,z]}
+  if(!spot)spot=[cx+d.pref[0],cz+d.pref[1]];used.push(spot);const [x,z]=spot,y=getH(x,z);
+  // the arch faces the zone centre
+  const ry=Math.atan2(cx-x,cz-z),sx=Math.cos(ry),sz=-Math.sin(ry),k=d.raid?1.35:1;d.px=x;d.pz=z;d.pry=ry;d.out={x:x+Math.sin(ry)*5.5,z:z+Math.cos(ry)*5.5};
+  const stone=d.raid?0xd8cce8:new T.Color(d.wall).multiplyScalar(.85).getHex(),cap=d.raid?0x4a2a6a:d.deco;
+  for(const s of[-1,1]){put(box(1.2,5*k,1.2),stone,x+sx*s*3*k,y+2.5*k,z+sz*s*3*k,{ry});put(box(1.6,.5,1.6),cap,x+sx*s*3*k,y+.25,z+sz*s*3*k,{ry});colliders.push({x:x+sx*s*3*k,z:z+sz*s*3*k,r:1})}
+  put(box(8*k,1.2,1.6),cap,x,y+5.4*k,z,{ry});put(box(2,1,.4),d.acc,x,y+6.4*k,z,{ry});
+  if(d.raid)for(const s of[-1,1])put(cone(.5,1.6,4),0xe8c766,x+sx*s*3*k,y+5.8*k,z+sz*s*3*k,{ry});
+  xdPortal(x,y+2.2*k,z,ry,1.9*k,d.acc);
+  if(mmc){const px=(x+HALF)/mst,pz=(z+HALF)/mst;mmc.fillStyle=d.raid?'#6a3a9a':'#2b2320';mmc.strokeStyle=d.raid?'#f2c14e':'#f4ecd8';mmc.lineWidth=1.5;mmc.fillRect(px-3.5,pz-3.5,7,7);mmc.strokeRect(px-3.5,pz-3.5,7,7)}}
+ const am=buildMerged(A,mt.deco,true);const om=buildMerged(O,mt.out,false);XD.arches=[am,om]}
 /* =================== INPUT =================== */
 const K={};let isMoving=false;
 let yaw=0,pitch=.42,camD=11;
@@ -2125,7 +2460,7 @@ function updateHud(dt){
  // plates
  for(const u of units){if(u.dead)continue;const d=dist(u,P);const pl=u.plate;
   if(d>42){pl.style.display='none';continue}
-  const s=toScreen(u.x,standH(u.x,u.z)+(u.radius>1.5?4.4:u.human?2.7:2.2)*(u.rig.body.scale.y>0?1:1),u.z);if(!s.ok){pl.style.display='none';continue}
+  const s=toScreen(u.x,standH(u.x,u.z)+(u.plateH||(u.radius>1.5?4.4:u.human?2.7:2.2)),u.z);if(!s.ok){pl.style.display='none';continue}
   pl.style.display='';pl.style.left=s.x+'px';pl.style.top=s.y+'px';const h=isHostile(u);pl.className='plate '+(h?'h':'f')+(u===P.target?' sel':'');
   const nm=(u.giver&&!h?'Quest giver: ':'')+u.name+(u.npc&&!h?'':' ('+u.level+(u.elite?'+':'')+')');if(u.plateN.textContent!==nm)u.plateN.textContent=nm;u.plateB.style.width=(u.hp/u.maxHp*100)+'%'}
  for(let i=floats.length-1;i>=0;i--){const f=floats[i];f.t+=dt;const s=toScreen(f.x,f.y+f.t*1.6,f.z);f.el.style.left=s.x+'px';f.el.style.top=s.y+'px';f.el.style.opacity=clamp(1.6-f.t*1.4,0,1);f.el.style.display=s.ok?'':'none';if(f.t>1.15){f.el.remove();floats.splice(i,1)}}
@@ -2176,7 +2511,7 @@ function mpHero(h){
  const gear={};if(h.gear&&typeof h.gear==='object')for(const s of SLOTS){if(h.gear[s]!=null)gear[s]={rar:mpN(h.gear[s],0,3)|0}}
  const form=/^[a-z]{1,12}$/.test(h.form||'')?h.form:null;
  return{name:mpS(h.name,14).trim()||'Traveller',race,fac,cls,skin:mpN(h.skin,0,2)|0,level:mpN(h.level,1,60)|0,
-  inst:/^[a-z]{1,16}$/.test(h.inst||'')?h.inst:null,x:mpN(h.x,-400,400,0),z:mpN(h.z,-400,3200,0),y:mpN(h.y,-10,40,0),face:mpN(h.face,-1e3,1e3,0),mv:!!h.mv,hp:mpN(h.hp,0,100,100)|0,dead:!!h.dead,form,gear,
+  inst:/^[a-z0-9_-]{1,24}$/.test(h.inst||'')?h.inst:null,x:mpN(h.x,-400,400,0),z:mpN(h.z,-400,9000,0),y:mpN(h.y,-10,40,0),face:mpN(h.face,-1e3,1e3,0),mv:!!h.mv,hp:mpN(h.hp,0,100,100)|0,dead:!!h.dead,form,gear,
   key:[race,fac,cls,h.skin|0,form,JSON.stringify(gear)].join('|')}}
 function mpItem(it){
  if(!it||typeof it!=='object')return null;const slot=mpS(it.slot,10);if(!SLOTS.includes(slot)&&slot!=='junk')return null;
@@ -2205,7 +2540,7 @@ function mpPeers(ch){
   const wasDead=rp.dead;
   rp.h=h;rp.name=h.name;rp.level=h.level;rp.hp=h.hp;rp.dead=h.dead;rp.faction=h.fac;
   if(!wasDead&&h.dead&&h.fac!==ME.fac&&rp.lastHitByMe&&performance.now()-rp.lastHitByMe<6000&&mode==='game'){rp.lastHitByMe=0;P.honor=(P.honor|0)+1;log('You defeated '+esc(h.name)+'. Honor: '+P.honor+'.','lg-q');toast('Victory','+1 honor');save()}
-  pvpIntake(rp,pr.hits);
+  pvpIntake(rp,pr.hits);if(typeof ptIntake==='function')ptIntake(rp,pr);
   const c=pr.chat;if(c&&typeof c==='object'&&+c.t>rp.chatT&&typeof c.msg==='string'){rp.chatT=+c.t;const m=mpS(c.msg,120).trim();if(m){mpBubble(rp,m);log('<b>['+esc(h.name)+']</b>: '+esc(m),'')}}
   const e=pr.emote;if(e&&typeof e==='object'&&+e.t>rp.emoteT&&MP_EMOTES[e.kind]){rp.emoteT=+e.t;rp.emK=e.kind;rp.emT=3;mpBubble(rp,'*'+MP_EMOTES[e.kind].txt+'*')}
   const g=pr.gift;if(g&&typeof g==='object'&&g.to===MP.me&&typeof g.id==='string'&&g.id.length<40&&!MP.seenGift.has(g.id)&&Date.now()-(+g.t||0)<60000){
@@ -2265,11 +2600,13 @@ function mpTick(dt){
  if(MP.emoteT>0){MP.emoteT-=dt;mpEmoteAnim(P.rig,MP.emoteK,3-MP.emoteT);if(MP.emoteT<=0||isMoving)MP.emoteT=0,mpResetPose(P.rig)}
  if(MP_SELF.bubbleEl){MP_SELF.bubbleT-=dt;const s=toScreen(P.x,P.y+3.2,P.z);MP_SELF.bubbleEl.style.left=s.x+'px';MP_SELF.bubbleEl.style.top=s.y+'px';MP_SELF.bubbleEl.style.display=s.ok?'':'none';if(MP_SELF.bubbleT<=0){MP_SELF.bubbleEl.remove();MP_SELF.bubbleEl=null}}
  if(!R0)return;
- MP.sendT-=dt;if(MP.sendT<=0){MP.sendT=.1;const h=mpHeroOut(),j=JSON.stringify(h);if(j!==MP.last){MP.last=j;R0.presence({hero:h}).catch(()=>{})}}
+ MP.sendT-=dt;if(MP.sendT<=0){MP.sendT=.1;const h=mpHeroOut(),po=typeof ptOut==='function'?ptOut():{};let j=JSON.stringify([h,po]);
+  if(j.length>3700){if(po.im)po.im.m=po.im.m.slice(0,20);if(po.ph)po.ph=po.ph.slice(-10);if(po.pk)po.pk=po.pk.slice(-3);j=JSON.stringify([h,po])}
+  if(j!==MP.last){MP.last=j;R0.presence(Object.assign({hero:h},po)).catch(()=>{})}}
  if(MP.gift&&performance.now()-MP.gift.t>60000){log('Your offer of '+esc(MP.gift.it.name)+' expired.','lg-sys');MP.gift=null;R0.presence({gift:null}).catch(()=>{})}
  if(MP.offers.length&&performance.now()-MP.offers[0].t>60000){MP.offers.shift();mpShowOffer()}
- const myI=P.inst||null;for(const rp of MP.rps.values())if(rp.h&&(rp.h.inst||null)!==myI){rp.away=1;mpDropRig(rp);rp.plate.style.display='none';if(rp.bubbleEl)rp.bubbleEl.style.display='none';if(P.target===rp)setTarget(null)}
- const live=[...MP.rps.values()].filter(r=>r.h&&(r.h.inst||null)===myI);$('mpN').textContent='Players here: '+(live.length+1)+(P.honor?' · Honor '+P.honor:'');pvpTick(dt);
+ const myI=P.inst||null,mpVis=rp=>rp.h&&(rp.h.inst||null)===myI&&(!myI||typeof ptIsMember==='function'&&ptIsMember(rp.peer));for(const rp of MP.rps.values())if(rp.h&&!mpVis(rp)){rp.away=1;mpDropRig(rp);rp.plate.style.display='none';if(rp.bubbleEl)rp.bubbleEl.style.display='none';if(P.target===rp)setTarget(null)}
+ const live=[...MP.rps.values()].filter(mpVis);$('mpN').textContent='Players here: '+(live.length+1)+(P.honor?' · Honor '+P.honor:'');pvpTick(dt);
  live.sort((a,b)=>dist(a,P)-dist(b,P));
  live.forEach((rp,i)=>{const h=rp.h,near=i<30;
   const k=Math.min(1,dt*10);if(Math.hypot(h.x-rp.x,h.z-rp.z)>20){rp.x=h.x;rp.z=h.z}else{rp.x+=(h.x-rp.x)*k;rp.z+=(h.z-rp.z)*k}rp.y+=(h.y-rp.y)*k;
@@ -2352,7 +2689,7 @@ function pvpCan(rp,loud){
  if(why){if(loud||PVP.warnT<=0){err(why);PVP.warnT=2}return false}return true}
 function pvpSend(rp,kind,amt,dur){
  const id=Math.random().toString(36).slice(2,11);
- PVP.hits.push({to:rp.peer,id,amt:clamp(Math.round(amt)|0,0,400),dur:+clamp(dur||0,0,8).toFixed(2),kind,t:Date.now()});
+ PVP.hits.push({to:rp.peer,id,amt:clamp(Math.round(amt)|0,0,200+40*P.level),dur:+clamp(dur||0,0,8).toFixed(2),kind,t:Date.now()});
  if(PVP.hits.length>12)PVP.hits.splice(0,PVP.hits.length-12);
  rp.lastHitByMe=performance.now();P.combatT=6;pvpPush()}
 function pvpPush(){if(!MP.room)return;const j=JSON.stringify(PVP.hits);if(j===PVP.lastSent)return;PVP.lastSent=j;MP.room.presence({hits:PVP.hits.length?PVP.hits:null}).catch(()=>{})}
@@ -2363,7 +2700,7 @@ function pvpIntake(rp,hits){
   if(!x||typeof x!=='object'||x.to!==MP.me||typeof x.id!=='string'||x.id.length>24||rp.seenHits.has(x.id))continue;
   rp.seenHits.add(x.id);if(rp.seenHits.size>200)rp.seenHits=new Set([...rp.seenHits].slice(-100));
   const kind=['d','stun','root','slow'].includes(x.kind)?x.kind:null;if(!kind)continue;
-  const amt=Number.isInteger(x.amt)?x.amt:-1;if(amt<0||amt>400)continue;
+  const amt=Number.isInteger(x.amt)?x.amt:-1;if(amt<0||amt>200+40*clamp(rp.h?rp.h.level:1,1,60))continue;
   const h=rp.h;if(!h||h.dead||h.fac===ME.fac||mode!=='game'||P.dead)continue;
   if(P.inst||h.inst||pvpSafe(P,ME.fac)||pvpSafe(h,h.fac))continue;
   if(Math.hypot(h.x-P.x,h.z-P.z)>46)continue;
@@ -2406,6 +2743,289 @@ function pvpTick(dt){
  const _ms=makeSave;makeSave=function(){const o=_ms();o.honor=P.honor|0;return o};
  const _ew=enterWorld;enterWorld=function(sv){P.honor=sv?clamp(+sv.honor||0,0,1e6)|0:0;P.pvpStunT=P.pvpRootT=P.pvpSlowT=0;PVP.hits.length=0;pvpPush();return _ew(sv)};
 }
+// ---- PARTY: groups of up to 5 (same faction), party frames, shared XP and kill credit, party loot rolls, shared instances ----
+// Everything travels in presence beside `hero` (no extra transport). Party state: the leader publishes pty={l:self,m:[members]},
+// members publish pty={l:leader}. Inside an instance, the lowest peer id among party members there simulates the mobs (the
+// "authority") and publishes a compact snapshot `im`; the others mirror it and send their hits as validated records in `ph`.
+const PT_MAX=5,PT_NEAR=40;
+const PT={lead:null,mem:[],added:{},conf:false,missT:0,lastRoster:[],meId:null,inv:null,invs:[],seenInv:new Set(),ans:null,
+ hits:[],hitDirty:false,kills:[],xpMul:null,ix:0,mirror:false,snapT:0,
+ roll:null,rollQ:[],myAns:[],res:null,rollsSeen:new Set(),rollUI:null,frT:0,sig:''};
+const ptShort=id=>String(id||'').slice(0,12);
+const ptId=()=>Math.random().toString(36).slice(2,9);
+const ptCap=lv=>Math.round(200+40*clamp(lv|0,1,60));            // max single hit a player of this level can send
+const PCOL={warden:'#9a6b3a',inkblade:'#5a4a9a',foldmage:'#2f6fb0',lantern:'#d4a020',windcaller:'#3d8a6a',totem:'#8a4a2a',shapefolder:'#5f8a2f'};
+function ptRoster(){if(!PT.lead||!MP.me)return[];if(PT.lead===MP.me)return PT.mem.slice();
+ const L=MP.rps.get(PT.lead);if(L&&L.pty&&L.pty.l===L.peer&&L.pty.m)return L.pty.m.slice();return PT.lastRoster.slice()}
+function ptIsMember(peer){return !!PT.lead&&peer!==MP.me&&ptRoster().includes(peer)}
+// online party members including you; [] when solo
+function partyMembers(){if(!PT.lead||!MP.me)return[];const r=ptRoster();if(!r.includes(MP.me))return[];
+ return r.map(p=>{if(p===MP.me)return{peer:p,me:true,lead:PT.lead===p,name:ME.name,level:P.level,cls:ME.cls,hp:Math.round(clamp(P.hp/P.maxHp,0,1)*100),dead:!!P.dead,inst:P.inst||null,rp:null};
+  const rp=MP.rps.get(p);if(!rp||!rp.h)return null;return{peer:p,me:false,lead:PT.lead===p,name:rp.h.name,level:rp.h.level,cls:rp.h.cls,hp:rp.h.hp,dead:!!rp.h.dead,inst:rp.h.inst||null,rp}}).filter(Boolean)}
+function partySize(){return Math.max(1,partyMembers().length)}
+const ptInstRps=()=>P.inst?partyMembers().filter(m=>!m.me&&m.inst===P.inst).map(m=>m.rp):[];
+function ptAuth(){if(!P.inst||!MP.me)return null;const ids=[MP.me,...ptInstRps().map(r=>r.peer)].sort();return ids[0]}
+const ptShared=()=>!!P.inst&&ptInstRps().length>0;
+const ptIsAuth=()=>!ptShared()||ptAuth()===MP.me;
+const ptMirrorU=u=>!!(u&&!u.isPlayer&&u.inst&&u.inst===P.inst&&u.dgIdx!=null&&PT.mirror);
+function ptNear(x,z){return partyMembers().filter(m=>!m.me&&!m.dead&&(m.inst||null)===(P.inst||null)&&m.rp&&Math.hypot(m.rp.x-x,m.rp.z-z)<=PT_NEAR)}
+function ptPushHit(rp,k,o){PT.hits.push(Object.assign({to:ptShort(rp.peer),id:ptId(),k,t:Date.now()},o));if(PT.hits.length>20)PT.hits.splice(0,PT.hits.length-20);PT.hitDirty=true}
+// ---- presence out (merged into the hero send in mpTick)
+function ptOut(){const o={};const now=Date.now();
+ o.pty=PT.lead?(PT.lead===MP.me?{l:PT.lead,m:PT.mem.slice(0,PT_MAX)}:{l:PT.lead}):null;
+ o.pinv=PT.inv&&now-PT.inv.t<60000?{to:PT.inv.to,id:PT.inv.id,t:PT.inv.t}:null;
+ o.pans=PT.ans&&now-PT.ans.t<20000?PT.ans:null;
+ PT.hits=PT.hits.filter(x=>now-x.t<2500);o.ph=PT.hits.length?PT.hits.map(x=>{const y={...x};delete y.t;return y}):null;
+ PT.kills=PT.kills.filter(x=>now-x[7]<5000);o.pk=PT.kills.length?PT.kills.map(x=>x.slice(0,7)):null;
+ o.im=null;if(P.inst&&ptShared()&&ptAuth()===MP.me){const m=[];for(const u of units){if(u.inst!==P.inst||u.dgIdx==null)continue;
+   const st=u.dead?3:u.state==='chase'||u.state==='rchase'?1:u.state==='return'?2:0;
+   const e=[u.dgIdx,Math.round(clamp(u.hp/u.maxHp,0,1)*1000),Math.round(u.x*10),Math.round(u.z*10),st,u.rt?ptShort(u.rt.peer):''];if(u.dgIdx>=100)e.push(u.dgKind||'');m.push(e)}
+  m.sort((a,b)=>(a[4]===3)-(b[4]===3)||Math.hypot(a[2]/10-P.x,a[3]/10-P.z)-Math.hypot(b[2]/10-P.x,b[3]/10-P.z));o.im={i:P.inst,m:m.slice(0,48)}}
+ o.rl=PT.roll&&PT.roll.own&&now-PT.roll.t0<60000?{id:PT.roll.id,it:PT.roll.items.map(it=>({name:it.name,slot:it.slot,rar:it.rar,ilvl:it.ilvl,pow:it.pow,sta:it.sta})),el:PT.roll.elig}:null;
+ o.ra=PT.myAns.length?PT.myAns.slice(-3):null;
+ o.rr=PT.res&&now-PT.res.t<30000?{id:PT.res.id,w:PT.res.w,v:PT.res.v}:null;
+ return o}
+// ---- presence in
+const ptStr=(v,n)=>typeof v==='string'&&v.length&&v.length<=n?v:null;
+function ptIntake(rp,pr){
+ const y=pr.pty;rp.pty=null;if(y&&typeof y==='object'){const l=ptStr(y.l,64);if(l){const m=Array.isArray(y.m)?y.m.slice(0,PT_MAX).map(x=>ptStr(x,64)).filter(Boolean):null;rp.pty={l,m}}}
+ // invite to me
+ const v=pr.pinv;if(v&&typeof v==='object'&&v.to===MP.me&&ptStr(v.id,16)&&!PT.seenInv.has(v.id)&&Date.now()-(+v.t||0)<60000){PT.seenInv.add(v.id);
+  if(rp.h&&rp.h.fac===ME.fac&&mode==='game'){if(PT.lead){PT.ans={id:v.id,ok:0,t:Date.now()}}else{PT.invs.push({from:rp,id:v.id,t:performance.now()});ptShowInv()}}}
+ // answer to my invite
+ const a=pr.pans;if(PT.inv&&a&&typeof a==='object'&&a.id===PT.inv.id&&rp.peer===PT.inv.to){const inv=PT.inv;PT.inv=null;
+  if(a.ok){if(!PT.lead){PT.lead=MP.me;PT.mem=[MP.me]}if(PT.lead===MP.me&&PT.mem.length<PT_MAX&&!PT.mem.includes(rp.peer)){PT.mem.push(rp.peer);PT.added[rp.peer]=performance.now();log(esc(rp.h?rp.h.name:'Someone')+' joins your party.','lg-q');ptFrames(true)}}
+  else log(esc(rp.h?rp.h.name:inv.name)+' declined your party invite.','lg-sys')}
+ // hit records
+ if(!rp.ptSeen){rp.ptSeen=new Set();rp.ptTimes=[];if(Array.isArray(pr.ph))for(const x of pr.ph)if(x&&typeof x.id==='string')rp.ptSeen.add(x.id)}
+ else if(Array.isArray(pr.ph))for(const x of pr.ph.slice(-24)){if(!x||typeof x!=='object'||typeof x.id!=='string'||x.id.length>12||rp.ptSeen.has(x.id))continue;
+  rp.ptSeen.add(x.id);if(rp.ptSeen.size>300)rp.ptSeen=new Set([...rp.ptSeen].slice(-150));if(x.to!==ptShort(MP.me))continue;ptHit(rp,x)}
+ // party kill credit
+ if(!rp.pkSeen){rp.pkSeen=new Set();if(Array.isArray(pr.pk))for(const x of pr.pk)if(Array.isArray(x))rp.pkSeen.add(String(x[0]))}
+ else if(Array.isArray(pr.pk))for(const x of pr.pk.slice(-8)){if(!Array.isArray(x)||rp.pkSeen.has(String(x[0])))continue;rp.pkSeen.add(String(x[0]));ptKillCredit(rp,x)}
+ // instance snapshot
+ const im=pr.im;rp.im=im&&typeof im==='object'&&typeof im.i==='string'&&Array.isArray(im.m)?{i:im.i,m:im.m.slice(0,60),t:performance.now()}:null;
+ // loot rolls
+ ptRollIntake(rp,pr)}
+function ptHit(rp,x){if(mode!=='game'||!ptIsMember(rp.peer)||!rp.h)return;
+ const now=performance.now();rp.ptTimes=rp.ptTimes.filter(t=>now-t<1000);if(rp.ptTimes.length>=12)return;rp.ptTimes.push(now);
+ if(x.k==='h'){const f=mpN(x.f,0,.6,0);if(!f||P.dead)return;if((rp.h.inst||null)!==(P.inst||null)||Math.hypot(rp.h.x-P.x,rp.h.z-P.z)>46)return;
+  const a=Math.round(P.maxHp*f);P.hp=Math.min(P.maxHp,P.hp+a);floatText(P,'+'+a,'h');return}
+ if(!P.inst||rp.h.inst!==P.inst)return;const u=ptUnit(x.i);
+ if(x.k==='m'){if(ptAuth()!==rp.peer||!u||u.dead||P.dead)return;const a=Number.isInteger(x.a)?x.a:-1;if(a<0||a>20000)return;u.lunge=.35;hurtPlayer(a,u);return}
+ if(ptAuth()!==MP.me||!u||u.dead)return;
+ if(x.k==='md'){const a=Number.isInteger(x.a)?x.a:-1;if(a<0||a>ptCap(rp.h.level))return;const f=mpN(x.f,0,1,0);
+  let amt=Math.max(1,Math.round(Math.min(f*u.maxHp,a*3)));u.hp-=amt;floatText(u,amt,'d');(u.thr||(u.thr={}))[rp.peer]=(u.thr[rp.peer]||0)+amt;
+  if(u.state==='idle'||u.state==='return'){u.state='chase';if(!u.rt&&dist(u,P)>dist(u,rp))u.rt=rp}
+  if(u.hp<=0)killUnit(u)}
+ else if(x.k==='mc'){const d=mpN(x.d,0,8,0);if(x.c==='stun')stun(u,Math.min(4,d));else if(x.c==='root')rootU(u,Math.min(5,d));else if(x.c==='slow')slowU(u,Math.min(6,d),.5)}}
+function ptUnit(i){if(!Number.isInteger(i))return null;for(const u of units)if(u.inst===P.inst&&u.dgIdx===i)return u;return null}
+// ---- XP split: everyone near a party kill gets min(1, 1.2/n) of their own XP for it (20% group bonus overall)
+{const _gx=gainXp;gainXp=function(n){if(PT.xpMul!=null)n=Math.max(1,Math.round(n*PT.xpMul));return _gx(n)}}
+function ptKillCredit(rp,x){if(mode!=='game'||P.dead||!ptIsMember(rp.peer)||!rp.h||rp.h.inst||P.inst)return;
+ const kind=typeof x[1]==='string'&&/^[a-z_]{1,24}$/.test(x[1])?x[1]:null;const lv=mpN(x[2],1,60,0)|0,ex=mpN(x[4],-400,400,1e9),ez=mpN(x[5],-400,9000,1e9),n=mpN(x[6],1,PT_MAX,1)|0;
+ if(!kind||!lv||Math.hypot(ex-P.x,ez-P.z)>PT_NEAR)return;
+ const fake={fake:1,kind,level:lv,elite:!!x[3],x:ex,z:ez,radius:1,name:'',plate:{style:{}},inst:null};
+ PT.xpMul=Math.min(1,1.2/n);try{killUnit(fake)}finally{PT.xpMul=null}
+ fake.loot=null}
+// ---- invites
+function ptCanInvite(rp,loud){const why=!MP.room?'Not connected':!rp||!rp.isPlayer||!rp.h?'No player selected':rp.h.fac!==ME.fac?'Only your own faction can join your party'
+  :PT.lead&&PT.lead!==MP.me?'Only the party leader can invite':ptRoster().length>=PT_MAX?'Your party is full (5)':ptIsMember(rp.peer)?'Already in your party':rp.pty?'They are already in a party':PT.inv?'Waiting for an answer to your last invite':null;
+ if(why&&loud)err(why);return !why}
+function ptInvite(rp){if(!ptCanInvite(rp,true))return;PT.inv={to:rp.peer,id:ptId(),t:Date.now(),name:rp.h.name};log('You invite '+esc(rp.h.name)+' to your party.','lg-sys')}
+function ptKick(rp){if(PT.lead!==MP.me||!rp||!PT.mem.includes(rp.peer))return;PT.mem=PT.mem.filter(p=>p!==rp.peer);log((rp.h?esc(rp.h.name):'They')+' was removed from the party.','lg-sys');if(PT.mem.length<=1)ptSolo('The party has disbanded.');ptFrames(true)}
+function ptLeave(){if(!PT.lead)return;ptSolo('You left the party.')}
+function ptSolo(msg){PT.lead=null;PT.mem=[];PT.conf=false;PT.missT=0;PT.lastRoster=[];if(msg)log(msg,'lg-sys');ptFrames(true)}
+const ptInvW=(()=>{const e=document.createElement('div');e.id='ptInv';e.className='card hide';$('hud').appendChild(e);return e})();
+function ptShowInv(){const o=PT.invs[0];if(!o){ptInvW.classList.add('hide');return}ptInvW.innerHTML='';
+ const p=document.createElement('p');p.style.margin='0 0 6px';const b=document.createElement('b');b.textContent=o.from.h?o.from.h.name:'Someone';p.append(b,' invites you to a party.');ptInvW.appendChild(p);
+ const bt=document.createElement('div');bt.className='btns';const y=document.createElement('button');y.className='go';y.textContent='Join';const n=document.createElement('button');n.textContent='Decline';bt.append(y,n);ptInvW.appendChild(bt);
+ y.addEventListener('click',()=>ptAnswer(true));n.addEventListener('click',()=>ptAnswer(false));ptInvW.classList.remove('hide')}
+function ptAnswer(ok){const o=PT.invs.shift();if(!o)return;const rp=o.from;
+ if(ok&&(PT.lead||!rp.h||!MP.rps.has(rp.peer)))ok=false;
+ PT.ans={id:o.id,ok:ok?1:0,t:Date.now()};
+ if(ok){PT.lead=rp.pty&&rp.pty.l===rp.peer?rp.peer:rp.peer;PT.conf=false;PT.missT=0;PT.lastRoster=[rp.peer,MP.me];log('You join '+esc(rp.h.name)+'\'s party.','lg-q');PT.invs.length=0}
+ ptShowInv();ptFrames(true)}
+// ---- roster upkeep (4 times a second)
+function ptUpkeep(dt){const me=MP.me;if(!me)return;
+ if(PT.meId&&PT.meId!==me){const o=PT.meId;if(PT.lead===o)PT.lead=me;PT.mem=PT.mem.map(p=>p===o?me:p)}PT.meId=me;
+ if(PT.inv&&Date.now()-PT.inv.t>60000){log('Your party invite to '+esc(PT.inv.name)+' expired.','lg-sys');PT.inv=null}
+ if(PT.invs.length&&performance.now()-PT.invs[0].t>60000){PT.invs.shift();ptShowInv()}
+ if(!PT.lead)return;
+ if(PT.lead===me){const now=performance.now();
+  PT.mem=PT.mem.filter(p=>{if(p===me)return true;const rp=MP.rps.get(p);if(rp&&rp.h&&rp.pty&&rp.pty.l===me)return true;
+   if(now-(PT.added[p]||0)<8000&&(!rp||!rp.pty||rp.pty.l===me))return true;if(rp&&rp.h)log(esc(rp.h.name)+' left the party.','lg-sys');return false});
+  if(!PT.mem.includes(me))PT.mem.unshift(me);
+  if(PT.mem.length<=1&&!PT.inv)ptSolo('The party has disbanded.');return}
+ // member: follow whichever online leader lists me (handles a leader who reconnected or a new leader after an election)
+ for(const rp of MP.rps.values())if(rp.pty&&rp.pty.l===rp.peer&&rp.pty.m&&rp.pty.m.includes(me)&&rp.h&&rp.h.fac===ME.fac){if(PT.lead!==rp.peer&&!(MP.rps.get(PT.lead)?.pty?.m||[]).includes(me)){PT.lead=rp.peer;log(esc(rp.h.name)+' now leads the party.','lg-sys')}break}
+ const L=MP.rps.get(PT.lead);
+ if(L&&L.h&&L.pty&&L.pty.l===L.peer&&L.pty.m&&L.pty.m.includes(me)){PT.conf=true;PT.lastRoster=L.pty.m.slice();PT.missT=0;return}
+ PT.missT+=dt;
+ if(L&&L.h&&L.pty&&L.pty.l===L.peer&&L.pty.m&&PT.conf&&PT.missT>1.5){ptSolo('You were removed from the party.');return}
+ const gone=!L||!L.h||!L.pty||L.pty.l!==L.peer;
+ if(gone&&PT.conf){const cand=PT.lastRoster.filter(p=>p!==PT.lead&&(p===me||MP.rps.get(p)?.h)).sort();
+  if(cand.length<=1){ptSolo('The party has disbanded.');return}
+  const nl=cand[0];if(nl===me){PT.lead=me;PT.mem=cand;cand.forEach(p=>{PT.added[p]=performance.now()});log('You are now the party leader.','lg-q');ptFrames(true);return}
+  PT.lead=nl;PT.conf=false;PT.missT=0;PT.lastRoster=cand;return}
+ if(PT.missT>10)ptSolo(PT.conf?'You lost contact with your party.':'Could not join that party (it may be full).')}
+// ---- party frames
+{const st=document.createElement('style');st.textContent=`
+#ptF{position:absolute;left:12px;top:112px;width:220px;padding:6px 8px;display:grid;gap:4px}
+#ptF .pr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 6px;padding:3px 4px 4px 7px;border:2px solid #b9a98f;border-left-width:6px;border-radius:5px;background:#fff8e6;cursor:pointer;font-weight:800;font-size:13px;text-align:left;min-height:36px}
+#ptF .pr.me{cursor:default;background:#f3ead4}#ptF .pr.sel{outline:3px solid #e0a526}#ptF .pr.dead{opacity:.55}
+#ptF .pr .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#ptF .pr .lv{font-size:11px;font-weight:800;color:var(--soft)}
+#ptF .pr .bar{grid-column:1/3;height:8px;margin:0}#ptF .pr .bar i{background:#3d8a2f}#ptF .pr .tag{grid-column:1/3;font-size:10.5px;color:#7a3fb5;font-weight:800;line-height:1.1}
+#ptF .ph{display:flex;justify-content:space-between;align-items:center;font:800 13px Grandstander,sans-serif}#ptF .ph button{min-height:30px;padding:2px 8px;border:2px solid var(--ink);border-radius:5px;background:#fff3d6;font-weight:800;font-size:12px}
+#ptInv,#ptRoll{position:absolute;left:50%;top:22%;transform:translateX(-50%);width:min(360px,92vw);padding:12px;z-index:3}
+#ptRoll .rr{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:6px 0;border-top:1.5px dashed #d9cbb0}#ptRoll .rr .btns{margin:0;gap:6px}#ptRoll .rr button{min-height:40px;padding:4px 10px}
+#ptRoll .rr button.on{background:var(--acc)}#ptRoll .tb{height:5px;background:#e0a526;border-radius:3px;margin-top:6px;transition:width .25s linear}
+@media (max-width:820px){#ptF{top:172px;width:132px;padding:4px 5px;gap:3px}#ptF .pr{font-size:11px;min-height:30px;padding:2px 3px 3px 5px;border-left-width:5px}#ptF .pr .lv{display:none}#ptF .pr .bar{height:6px}#ptF .ph{font-size:11px}#ptF .ph button{min-height:26px;padding:1px 6px;font-size:11px}#ptF .pr .tag{font-size:9.5px}}`;document.head.appendChild(st)}
+const ptFW=(()=>{const e=document.createElement('div');e.id='ptF';e.className='card hide';$('hud').appendChild(e);return e})();
+function ptInstName(id){return typeof DG!=='undefined'&&DG&&DG.id===id&&DG.name?DG.name.replace(/^The /,''):'a dungeon'}
+function ptFrames(force){const ms=mode==='game'?partyMembers():[];if(ms.length<2){if(!ptFW.classList.contains('hide'))ptFW.classList.add('hide');PT.sig='';return}
+ const sig=ms.map(m=>[m.peer,m.name,m.level,m.cls,m.hp,m.dead,m.inst,m.lead,P.target&&P.target.peer===m.peer].join(',')).join('|')+(PT.lead===MP.me)+(P.inst||'');
+ if(!force&&sig===PT.sig)return;PT.sig=sig;ptFW.innerHTML='';
+ const hd=document.createElement('div');hd.className='ph';const t=document.createElement('span');t.textContent='Party '+ms.length+'/'+PT_MAX;const lb=document.createElement('button');lb.textContent='Leave';lb.title='Leave the party';lb.addEventListener('click',ptLeave);hd.append(t,lb);ptFW.appendChild(hd);
+ for(const m of ms){const b=document.createElement('button');b.className='pr'+(m.me?' me':'')+(m.dead?' dead':'')+(P.target&&m.rp&&P.target===m.rp?' sel':'');b.style.borderLeftColor=PCOL[m.cls]||'#2b2320';
+  const nm=document.createElement('span');nm.className='nm';nm.textContent=(m.lead?'\u2605 ':'')+m.name;const lv=document.createElement('span');lv.className='lv';lv.textContent=(CLASSES[m.cls]?CLASSES[m.cls].name:'')+' '+m.level;
+  const bar=document.createElement('div');bar.className='bar';const i=document.createElement('i');i.style.width=(m.dead?0:m.hp)+'%';bar.appendChild(i);b.append(nm,lv,bar);
+  if(m.inst||(!m.me&&(m.inst||null)!==(P.inst||null))){const tg=document.createElement('span');tg.className='tag';tg.textContent=m.dead?'Dead':m.inst?'In '+ptInstName(m.inst):'Outside';b.appendChild(tg)}
+  else if(m.dead){const tg=document.createElement('span');tg.className='tag';tg.textContent='Dead';b.appendChild(tg)}
+  b.title=m.me?'You':'Select '+m.name+(PT.lead===MP.me?' (leader: select, then Remove in the bar)':'');
+  if(!m.me)b.addEventListener('click',()=>{if(m.rp&&m.rp.rig){setTarget(m.rp)}else err((m.inst||null)!==(P.inst||null)?'They are somewhere else':'Too far away')});
+  ptFW.appendChild(b)}
+ ptFW.classList.remove('hide')}
+// ---- loot rolls (party members near an elite or boss kill roll Need, Greed or Pass on its gear)
+const ptRollW=(()=>{const e=document.createElement('div');e.id='ptRoll';e.className='card hide';$('hud').appendChild(e);return e})();
+const RNAME=['Pass','Greed','Need'];
+function ptStartRoll(items,elig){const id=ptId();PT.roll={id,own:true,items,t0:Date.now(),elig,ans:{},from:null};PT.rollsSeen.add(id);
+ log('Party loot roll: '+items.map(it=>'<b style="color:'+RAR[it.rar].c+'">['+esc(it.name)+']</b>').join(', ')+'.','lg-loot');ptRollUI({id,items,from:ME.name,t0:performance.now()})}
+function ptRollUI(r){if(PT.rollUI&&PT.rollUI.id!==r.id&&!PT.rollUI.done){PT.rollQ.push(r);return}PT.rollUI=r;r.c=r.items.map(()=>-1);r.done=false;ptRollDraw()}
+function ptRollDraw(){const r=PT.rollUI;if(!r||r.done){ptRollW.classList.add('hide');return}ptRollW.innerHTML='';
+ const h=document.createElement('div');h.className='fr-top';const t=document.createElement('b');t.style.fontFamily='Grandstander,sans-serif';t.textContent='Party loot roll';h.appendChild(t);ptRollW.appendChild(h);
+ r.items.forEach((it,k)=>{const row=document.createElement('div');row.className='rr';const n=document.createElement('span');n.style.fontWeight='800';n.style.color=RAR[it.rar].c;n.textContent='['+it.name+']';tipOn(n,()=>itemTip(it));row.appendChild(n);
+  const bt=document.createElement('div');bt.className='btns';[2,1,0].forEach(c=>{const b=document.createElement('button');b.textContent=RNAME[c];if(r.c[k]===c)b.className='on';b.addEventListener('click',()=>{r.c[k]=c;ptRollAnswer(r);ptRollDraw()});bt.appendChild(b)});row.appendChild(bt);ptRollW.appendChild(row)});
+ const tb=document.createElement('div');tb.className='tb';tb.id='ptRollT';ptRollW.appendChild(tb);ptRollW.classList.remove('hide')}
+function ptRollAnswer(r){if(r.c.some(c=>c<0))return;r.done=true;
+ if(PT.roll&&PT.roll.own&&PT.roll.id===r.id)PT.roll.ans[ptShort(MP.me)]=r.c.slice();
+ else{PT.myAns=[...PT.myAns.filter(x=>x.id!==r.id),{id:r.id,c:r.c.slice()}].slice(-3)}
+ const nx=PT.rollQ.shift();PT.rollUI=null;if(nx)ptRollUI(nx);else ptRollW.classList.add('hide')}
+function ptRollIntake(rp,pr){
+ const rl=pr.rl;if(rl&&typeof rl==='object'&&ptStr(rl.id,12)&&!PT.rollsSeen.has(rl.id)&&ptIsMember(rp.peer)&&Array.isArray(rl.el)&&rl.el.includes(ptShort(MP.me))&&Array.isArray(rl.it)){
+  PT.rollsSeen.add(rl.id);const items=rl.it.slice(0,4).map(mpItem).filter(Boolean);if(items.length){rp.rlItems={id:rl.id,items};ptRollUI({id:rl.id,items,from:rp.h?rp.h.name:'',t0:performance.now()})}}
+ // answers to my roll
+ const ra=pr.ra;if(PT.roll&&PT.roll.own&&Array.isArray(ra)){const a=ra.find(x=>x&&x.id===PT.roll.id);const s=ptShort(rp.peer);if(a&&Array.isArray(a.c)&&PT.roll.elig.includes(s)&&!PT.roll.ans[s])PT.roll.ans[s]=PT.roll.items.map((_,k)=>[0,1,2].includes(a.c[k])?a.c[k]:0)}
+ // results of someone else's roll
+ const rr=pr.rr;if(rr&&typeof rr==='object'&&rp.rlItems&&rr.id===rp.rlItems.id&&!rp.rlItems.done&&Array.isArray(rr.w)){rp.rlItems.done=true;
+  if(PT.rollUI&&PT.rollUI.id===rr.id){PT.rollUI.done=true;PT.rollUI=null;const nx=PT.rollQ.shift();if(nx)ptRollUI(nx);else ptRollW.classList.add('hide')}
+  rp.rlItems.items.forEach((it,k)=>{const w=rr.w[k];const v=Array.isArray(rr.v)?rr.v[k]:null;const who=w===ptShort(MP.me)?'You':w===ptShort(rp.peer)?(rp.h?rp.h.name:'?'):(partyMembers().find(m=>ptShort(m.peer)===w)||{}).name;
+   if(w===ptShort(MP.me)){P.bag.push(it);renderBag();save()}
+   log(w?'<b>'+esc(who||'Someone')+'</b> won <b style="color:'+RAR[it.rar].c+'">['+esc(it.name)+']</b>'+(v?' ('+esc(String(v))+')':'')+'.':'Everyone passed on ['+esc(it.name)+'].','lg-loot')})}}
+function ptRollTick(){const r=PT.roll;if(PT.rollUI){const el=$('ptRollT');if(el){const left=1-(performance.now()-PT.rollUI.t0)/23000;el.style.width=Math.max(0,left*100)+'%';if(left<=0){PT.rollUI.c=PT.rollUI.c.map(c=>c<0?0:c);ptRollAnswer(PT.rollUI)}}}
+ if(!r||!r.own||r.resolved)return;const all=r.elig.every(s=>r.ans[s]);if(!all&&Date.now()-r.t0<26000)return;
+ r.resolved=true;const names={};for(const m of partyMembers())names[ptShort(m.peer)]=m.me?'You':m.name;
+ const w=[],v=[];r.items.forEach((it,k)=>{let best=null;for(const c of[2,1]){const cs=Object.entries(r.ans).filter(([s,a])=>a[k]===c);if(!cs.length)continue;
+   for(const [s] of cs){const roll=1+(R()*100|0);if(!best||roll>best.roll)best={s,roll,c}}break}
+  w.push(best?best.s:'');v.push(best?RNAME[best.c]+' '+best.roll:'');
+  if(best&&best.s===ptShort(MP.me)){P.bag.push(it);renderBag()}
+  log(best?'<b>'+esc(names[best.s]||'Someone')+'</b> won <b style="color:'+RAR[it.rar].c+'">['+esc(it.name)+']</b> ('+RNAME[best.c]+' '+best.roll+').':'Everyone passed on ['+esc(it.name)+'].','lg-loot')});
+ PT.res={id:r.id,w,v,t:Date.now()};save()}
+// ---- kills: XP split, credit for the party, loot rolls on elites and bosses
+{const _ku=killUnit;killUnit=function(u){
+  if(!u||u.fake||u.npc||u.isPlayer||u.dead||mode!=='game'||!MP.me||!PT.lead)return _ku(u);
+  const inInst=u.inst&&u.inst===P.inst,mirror=inInst&&PT.mirror;
+  const near=inInst?ptInstRps():ptNear(u.x,u.z).map(m=>m.rp);const n=near.length+1;
+  PT.xpMul=n>1?Math.min(1,1.2/n):null;try{_ku(u)}finally{PT.xpMul=null}
+  if(n<=1)return;
+  if(!inInst)PT.kills.push([ptId(),String(u.kind||'').slice(0,24),u.level|0,u.elite?1:0,+u.x.toFixed(1),+u.z.toFixed(1),n,Date.now()]);
+  const L=u.loot;if(!u.elite||!L||!Array.isArray(L.items))return;
+  if(mirror){L.items=L.items.filter(it=>it.slot==='junk'||it.slot==='quest');return}   // the authority rolls the gear for everyone
+  const gear=L.items.filter(it=>it.slot!=='junk'&&it.slot!=='quest');if(!gear.length)return;
+  L.items=L.items.filter(it=>!gear.includes(it));ptStartRoll(gear.slice(0,4),[ptShort(MP.me),...near.map(r=>ptShort(r.peer))])}}
+// ---- outgoing damage, crowd control and heals while mirroring an instance
+{const _he=hitEnemy;hitEnemy=function(u,amt,opts={}){
+  if(ptMirrorU(u)){if(u.dead)return;const auth=MP.rps.get(ptAuth());if(!auth)return;
+   const px={x:u.x,z:u.z,radius:u.radius||.8,hp:1e7,maxHp:1e7,dead:false,markT:u.markT||0,state:'chase',stunT:u.stunT||0,stunBreak:u.stunBreak,level:u.level,name:u.name};
+   _he(px,amt,opts);const dealt=Math.round(1e7-px.hp);if(dealt>0){u.hp=Math.max(1,u.hp-dealt);ptPushHit(auth,'md',{i:u.dgIdx,a:Math.min(dealt,ptCap(P.level)),f:+Math.min(1,dealt/u.maxHp).toFixed(4)})}
+   if(px.burnT>0){u.burnT=px.burnT;u.burnDps=px.burnDps}return}
+  const h0=u&&!u.isPlayer?u.hp:0;const r=_he(u,amt,opts);
+  if(u&&!u.isPlayer&&u.inst&&u.inst===P.inst&&h0>u.hp)(u.thr||(u.thr={})).me=(u.thr.me||0)+(h0-Math.max(0,u.hp));return r};
+ const cc=(name,fn)=>function(u,s,b){if(ptMirrorU(u)){const auth=MP.rps.get(ptAuth());if(auth&&!u.dead){ptPushHit(auth,'mc',{i:u.dgIdx,c:name,d:+clamp(s*curRankMult,0,8).toFixed(2)});floatText(u,name==='stun'?'Stunned':name==='root'?'Rooted':'Slowed','x')}return}return fn(u,s,b)};
+ stun=cc('stun',stun);rootU=cc('root',rootU);slowU=cc('slow',slowU);
+ const _hl=healP;healP=function(frac,label){const t=P.target;
+  if(t&&t.isPlayer&&t.h&&!t.dead&&!t.h.dead&&ptIsMember(t.peer)&&(t.h.inst||null)===(P.inst||null)&&dist(t,P)<=40&&!P.dead){
+   const f=+clamp(frac*curRankMult*(1+TM.heal),0,.6).toFixed(3);ptPushHit(t,'h',{f});floatText(t,'+'+Math.round(f*100)+'%','h');return}
+  return _hl(frac,label)}}
+// ---- instance mobs: authority targets party members too; members mirror the authority's snapshot
+function ptAuthPre(){for(const u of units)if(u.inst&&u.inst===P.inst&&!u.dead&&u.state==='chase'&&u.rt)u.state='rchase'}
+function ptAuthPost(dt){const mem=ptInstRps().filter(r=>r.h&&!r.h.dead&&r.rig);
+ for(const u of units){if(!u.inst||u.inst!==P.inst||u.dead||u.dgIdx==null)continue;
+  if(u.rt&&(!mem.includes(u.rt)))u.rt=null;
+  if(u.state==='idle'){for(const r of mem)if(dist(u,r)<u.aggro){u.state='chase';u.rt=r;break}continue}
+  if(u.state==='return'){const r=mem.filter(r=>(u.thr&&u.thr[r.peer])||dist(u,r)<u.aggro).sort((a,b)=>dist(u,a)-dist(u,b))[0];if(r&&dist(u,r)<50){u.state='chase';u.rt=r}else continue}
+  if(u.state==='rchase')u.state='chase';if(u.state!=='chase')continue;
+  // threat: switch to whoever has done 10% more than the current target
+  if(u.thr){const cur=u.rt?u.thr[u.rt.peer]||0:(P.dead?-1:u.thr.me||0);let best=null,bv=cur*1.1;
+   if(u.rt&&!P.dead&&(u.thr.me||0)>bv){best='me';bv=u.thr.me}for(const r of mem){const v=u.thr[r.peer]||0;if(r!==u.rt&&v>bv){best=r;bv=v}}if(best)u.rt=best==='me'?null:best}
+  if(!u.rt&&P.dead){const r=mem.sort((a,b)=>dist(u,a)-dist(u,b))[0];if(r)u.rt=r;else{u.state='return';continue}}
+  const t=u.rt;if(!t)continue;
+  let moveAmt=0;const d=dist(u,t),spd=u.speed*(u.slowT>0?u.slowF:1);
+  if(d>70){u.rt=null;continue}
+  if(u.stunT<=0){u.face=Math.atan2(t.x-u.x,t.z-u.z);const reach=u.reach+.5;
+   if(d>reach){if(u.rootT<=0&&spd>0){u.x+=(t.x-u.x)/d*spd*dt;u.z+=(t.z-u.z)/d*spd*dt;moveAmt=1;pushOut(u,u.radius*.6)}}
+   else{u.atkT-=dt;if(u.atkT<=0){u.atkT=u.atk;u.lunge=.35;ptPushHit(t,'m',{i:u.dgIdx,a:Math.round(u.dmg)})}}}
+  u.anim+=dt*(moveAmt?u.speed*1.6:0);u.obj.position.set(u.x,standH(u.x,u.z),u.z);u.obj.rotation.y=u.face;
+  const atk=Math.sin(clamp(u.lunge/.35,0,1)*Math.PI);if(u.human)animHero(u.rig,dt,moveAmt,u.anim,atk);else animBeast(u.rig,moveAmt,u.anim,atk)}}
+const PT_ST=['idle','chase','return','dead'];
+function ptMirrorPre(){for(const u of units)if(u.inst&&u.inst===P.inst&&u.dgIdx!=null&&!u.dead&&u.state!=='mirror'){u.mS=u.state;u.state='mirror'}}
+function ptMirrorPost(dt){const auth=MP.rps.get(ptAuth());const im=auth&&auth.im&&auth.im.i===P.inst?auth.im:null;if(!im)return;
+ const seen=new Set();
+ for(const e of im.m){if(!Array.isArray(e))continue;const i=Number.isInteger(e[0])?e[0]:-1;if(i<0||i>999)continue;seen.add(i);
+  let u=ptUnit(i);const hp=mpN(e[1],0,1000,0)/1000,x=mpN(e[2],-4000,4000,0)/10,z=mpN(e[3],-4000,90000,0)/10,st=PT_ST[e[4]]||'idle',tg=typeof e[5]==='string'?e[5]:'';
+  if(!u&&i>=100&&st!=='dead'&&typeof e[6]==='string'){try{if(P.inst!=='pulpworks'&&typeof XDM!=='undefined'&&XDM[e[6]]&&XDEF[P.inst]){u=xdSpawnOne(XDEF[P.inst],e[6],x,z,0,{dgIdx:i,dgAdd:1});u.state='mirror'}else if(typeof DGM!=='undefined'&&DGM[e[6]]){u=dgSpawnOne(e[6],x,z,0,{dgIdx:i,dgAdd:1});u.state='mirror'}}catch(err){u=null}}
+  if(!u)continue;
+  if(st==='dead'){if(!u.dead){if(u.mSeen){u.hp=0;killUnit(u)}else{u.dead=true;u.hp=0;u.state='dead';u.deadT=9;u.respawn=1e12;u.obj.visible=false;u.plate.style.display='none'}u.mSeen=false}continue}
+  if(u.dead){u.dead=false;u.deadT=0;u.loot=null;if(u.glint){scene.remove(u.glint);u.glint=null}u.obj.visible=true;u.rig.body.rotation.z=0;if(u.rig.s0)u.rig.body.scale.setScalar(u.rig.s0);u.plate.style.display='';u.x=x;u.z=z}
+  u.mSeen=true;u.state='mirror';u.mS=st;u.hp=Math.max(1,Math.round(hp*u.maxHp));
+  const dx=x-u.x,dz=z-u.z,dd=Math.hypot(dx,dz);if(dd>12){u.x=x;u.z=z}else{const k=Math.min(1,dt*8);u.x+=dx*k;u.z+=dz*k}
+  const tgt=tg===ptShort(MP.me)?P:[...MP.rps.values()].find(r=>ptShort(r.peer)===tg);
+  if(st==='chase'&&tgt)u.face=Math.atan2(tgt.x-u.x,tgt.z-u.z);else if(dd>.05)u.face=Math.atan2(dx,dz);
+  const mv=dd>.05?1:0;u.anim+=dt*(mv?u.speed*1.6:0);u.obj.position.set(u.x,standH(u.x,u.z),u.z);u.obj.rotation.y=u.face;
+  const atk=Math.sin(clamp(u.lunge/.35,0,1)*Math.PI);u.lunge=Math.max(0,u.lunge-dt);if(u.human)animHero(u.rig,dt,mv,u.anim,atk);else animBeast(u.rig,mv,u.anim,atk)}
+ // adds the authority no longer has
+ for(let k=units.length-1;k>=0;k--){const u=units[k];if(u.inst===P.inst&&u.dgIdx>=100&&!seen.has(u.dgIdx)&&performance.now()-auth.im.t<1500){if(typeof dgRemoveUnit==='function')dgRemoveUnit(u);else{u.dead=true;u.obj.visible=false;u.plate.style.display='none'}}}}
+function ptMirrorStop(){for(const u of units)if(u.state==='mirror'){u.state=u.mS==='chase'?'chase':u.mS==='return'?'return':'idle';u.rt=null}}
+{const _uu=updateUnits;updateUnits=function(dt){
+  const shared=mode==='game'&&!!MP.room&&ptShared(),auth=shared&&ptAuth()===MP.me,mir=shared&&!auth&&!!MP.rps.get(ptAuth())?.im;
+  if(PT.mirror&&!mir){PT.mirror=false;ptMirrorStop()}
+  if(mir){PT.mirror=true;ptMirrorPre()}else if(auth)ptAuthPre();
+  _uu(dt);
+  if(mir)ptMirrorPost(dt);else if(auth)ptAuthPost(dt);
+  else for(const u of units)if(u.state==='rchase'){u.state='chase';u.rt=null}}}
+// stable ids for instance mobs so every party member names them the same way (spawn order; adds from 100)
+if(typeof dgSpawnOne==='function'){const _so=dgSpawnOne;dgSpawnOne=function(k,x,z,p,ex){const u=_so(k,x,z,p,ex);if(u&&u.dgIdx==null)u.dgIdx=ex&&Number.isInteger(ex.dgIdx)?ex.dgIdx:PT.ix++;return u}}
+if(typeof dgSpawnAll==='function'){const _sa=dgSpawnAll;dgSpawnAll=function(...a){PT.ix=0;const r=_sa(...a);PT.ix=100;return r}}
+// ---- social bar buttons, chat commands, per-frame tick
+{const _ms=mpSoc;mpSoc=function(){_ms();const el=$('mpSoc'),t=P.target;if(el.classList.contains('hide')||!t||!t.isPlayer||!t.h)return;
+  let box=el.querySelector('.ptb');if(!box){box=document.createElement('span');box.className='ptb';box.style.display='contents';el.appendChild(box)}
+  const mine=ptIsMember(t.peer),k=(t.h.fac===ME.fac?1:0)+'|'+mine+'|'+(PT.lead===MP.me)+'|'+!!PT.lead+'|'+t.peer;if(box.dataset.k===k)return;box.dataset.k=k;box.innerHTML='';
+  if(t.h.fac!==ME.fac)return;
+  if(!mine&&(!PT.lead||PT.lead===MP.me)){const b=document.createElement('button');b.textContent='Invite to party';b.addEventListener('click',()=>ptInvite(t));box.appendChild(b)}
+  if(mine&&PT.lead===MP.me){const b=document.createElement('button');b.textContent='Remove from party';b.addEventListener('click',()=>ptKick(t));box.appendChild(b)}}
+ const _say=mpSay;mpSay=function(msg){const m=typeof msg==='string'?msg.trim():'';if(m[0]!=='/')return _say(msg);
+  const [cmd,...rest]=m.slice(1).split(/\s+/);const arg=rest.join(' ').toLowerCase();const find=()=>arg?[...MP.rps.values()].find(r=>r.h&&r.h.name.toLowerCase()===arg)||[...MP.rps.values()].find(r=>r.h&&r.h.name.toLowerCase().startsWith(arg)):(P.target&&P.target.isPlayer?P.target:null);
+  const c=(cmd||'').toLowerCase();
+  if(c==='invite'||c==='inv'){const r=find();if(!r)return err('No player called '+(arg||'that')+' here');ptInvite(r)}
+  else if(c==='kick'){const r=find();if(!r||!ptIsMember(r.peer))return err('They are not in your party');if(PT.lead!==MP.me)return err('Only the leader can remove players');ptKick(r)}
+  else if(c==='leave')ptLeave();
+  else log('Party commands: /invite name, /kick name, /leave.','lg-sys')}
+ const _mt=mpTick;mpTick=function(dt){_mt(dt);if(!MP.room||mode!=='game'){if(!ptFW.classList.contains('hide'))ptFW.classList.add('hide');return}
+  PT.frT-=dt;if(PT.frT<=0){PT.frT=.25;ptUpkeep(.25);ptFrames(false)}ptRollTick()};
+ const _sc=showCreate;showCreate=function(s){ptSolo();PT.inv=null;PT.invs.length=0;ptInvW.classList.add('hide');ptRollW.classList.add('hide');PT.rollUI=null;PT.roll=null;return _sc(s)};
+ const hb=$('help').querySelector('tbody');if(hb){const r=document.createElement('tr');const a=document.createElement('td'),b=document.createElement('td');a.textContent='Party';
+  b.textContent='Select a player of your faction and press Invite to party (or type /invite name in chat). Up to 5 players. Party members share XP and quest kills nearby, roll Need or Greed on elite and boss gear, and share dungeons and raids. Heals go to a selected party member.';r.append(a,b);hb.appendChild(r)}}
+
 /* =================== SAVE =================== */
 const SKEY='inkfold.save.v1';
 function makeSave(){return{v:1,me:ME,level:P.level,xp:P.xp,coins:P.coins,gear:P.gear,bag:P.bag,q:P.q,talents:P.talents,relightT:Math.round(P.relightT),itemId}}
@@ -2559,13 +3179,200 @@ const NEXTZ={vale:'Level up in Westwold Woods (3 to 8), Southfold Downs (5 to 10
 
  // ---- mobs for every zone ----
  rand=mulberry(5150);
- const SPAWN={west:[['wolf',10,2,4],['beetle',5,2,3]],south:[['beetle',10,3,5],['wolf',5,3,4]],moss:[['slime',9,4,6],['wolf',5,4,5]],thorn:[['stalker',8,5,8],['wolf',7,5,7]],
-  fens:[['slime',11,4,6],['stalker',9,5,7]],ash:[['emberbeetle',11,7,9],['ashhound',9,8,10]],cinder:[['emberbeetle',8,10,12],['ashhound',7,11,13]],gild:[['ashhound',8,11,13],['beetle',7,12,14]]};
+ // fens and ash keep their original kinds (their quests use them); every other zone gets its own kinds below (v8)
+ const SPAWN={fens:[['slime',9,4,6],['stalker',8,5,7]],ash:[['emberbeetle',9,7,9],['ashhound',8,8,10]]};
  for(const Z of ZONES){const L=SPAWN[Z.id];if(!L)continue;const cx=Z.i*ZS,cz=Z.j*ZS;
   for(const [kind,cnt,,] of L){const ki=L.findIndex(e=>e[0]===kind),span=Z.lv[1]-Z.lv[0],l0=Z.lv[0]+(ki?Math.floor(span/3):0),l1=ki?Z.lv[1]:Z.lv[1]-Math.ceil(span/3);let n=0;for(let t=0;t<400&&n<cnt;t++){const x=cx+(rand()*2-1)*90,z=cz+(rand()*2-1)*90;if(!freeAt(x,z,8))continue;if(Math.hypot(x-cx-20,z-cz+120)<18||Math.hypot(x-cx-20,z-cz-120)<18)continue;if(units.some(u=>Math.hypot(u.x-x,u.z-z)<7))continue;mobAt(kind,x,z,l0+n%(l1-l0+1));n++}}}
  const dry=(x0,z0)=>{for(let r=0;r<40;r+=2)for(let a=0;a<6.28;a+=.5){const x=x0+Math.sin(a)*r,z=z0+Math.cos(a)*r;if(!inWater(x,z)&&getH(x,z)<6)return[x,z]}return[x0,z0]};
  {const [x,z]=dry(-70,-290);mobAt('mirejaw',x,z,16)}
  {const [x,z]=dry(300,-70);mobAt('colossus',x,z,30)}
+ // ---- v8: every zone has its own mob kinds (3 per zone + 1 rare named elite) ----
+ const z8=(o)=>{const g=new T.Group(),body=new T.Group();g.add(body);body.scale.setScalar(o.s||1);return{g,body,legs:[],seed:rand()*9,v8:1}};
+ const hit8=(rig,w,h,d,y)=>{const hb=new T.Mesh(box(w,h,d),HIT);hb.position.y=y;rig.body.add(hb);rig.hit=hb;return rig};
+ const eye8=(head,x,y,z,col,w=.07)=>{for(const s of[-1,1]){const e=new T.Mesh(box(w,w*.8,.04),GLOW(col));e.position.set(x*s,y,z);head.add(e)}};
+ const torus=(r,t,arc)=>G('tor'+[r,t,arc],()=>new T.TorusGeometry(r,t,4,7,arc));
+ function boar(o){const rig=beast(o),h=rig.head;rig.v8=1;
+  for(const s of[-1,1]){const t=part(cone(.05,.32,4),0xf4ecd8,h,.13*s,-.12,.52,false);t.rotation.x=-.7;t.rotation.z=.35*s}
+  for(let i=0;i<5;i++){const c=part(cone(.09,.36,4),o.col2,rig.trunk,0,1.5,.6-i*.3,false);c.rotation.x=-.45}
+  rig.body.scale.y*=.86;return rig}
+ function stag(o){const rig=beast(o),h=rig.head,ac=o.ant||0xe8d8b4;rig.v8=1;
+  for(const s of[-1,1]){const a=new T.Group();a.position.set(.12*s,.2,-.05);a.rotation.z=-.35*s;h.add(a);
+   part(cyl(.025,.045,.75,4),ac,a,0,.37,0,false);
+   for(let k=0;k<3;k++){const b=part(cyl(.02,.03,.36,4),ac,a,.09*s,.28+k*.18,.07,false);b.rotation.z=-.8*s;b.rotation.x=.4}}
+  part(box(.16,.18,.08),0xf4ecd8,rig.tail,0,0,-.12,false);return rig}
+ function ram(o){const rig=beast(o),h=rig.head,w=o.wool||0xece2cc;rig.v8=1;
+  part(ico(.56),w,rig.trunk,0,1.16,.25).scale.set(1,.85,1.1);part(ico(.52),w,rig.trunk,0,1.13,-.4,false).scale.set(1,.85,1.1);
+  for(const s of[-1,1]){const hr=part(torus(.17,.065,4.6),o.horn||0xb89a6a,h,.21*s,.08,-.04,false);hr.rotation.y=Math.PI/2;hr.rotation.z=.5*s}
+  return rig}
+ function spider(o){const rig=z8(o),body=rig.body,L=o.leg||1;rig.gait='tripod';
+  const trunk=new T.Group();body.add(trunk);rig.trunk=trunk;
+  const ab=part(ico(.6),o.col,trunk,0,.95*L,-.75);ab.scale.set(1,.85,1.25);
+  if(o.mark)part(box(.3,.05,.42),o.mark,trunk,0,.95*L+.47,-.72,false);
+  part(ico(.38),o.col2,trunk,0,.88*L,0).scale.set(1,.7,1.1);
+  const head=new T.Group();head.position.set(0,.88*L,.38);body.add(head);rig.head=head;part(box(.3,.22,.22),o.col2,head,0,0,0,false);
+  eye8(head,.08,.06,.12,o.eye||0xe0582a,.06);
+  rig.mand=[];for(const s of[-1,1]){const mg=new T.Group();mg.position.set(.08*s,-.08,.1);head.add(mg);const m=part(cone(.04,.22,3),o.col2,mg,0,0,.1,false);m.rotation.x=Math.PI/2;mg.userData.s=s;rig.mand.push(mg)}
+  for(let i=0;i<8;i++){const sd=i<4?-1:1,k=i%4,z=[.25,.08,-.1,-.28][k];const hip=new T.Group();hip.position.set(.2*sd,.88*L,z);body.add(hip);
+   const fem=new T.Group();fem.rotation.z=.6*sd;hip.add(fem);part(box(.55*L,.07,.07),o.col2,fem,.27*L*sd,0,0,false);
+   const kn=new T.Group();kn.position.set(.55*L*sd,0,0);kn.rotation.z=-2.0*sd;fem.add(kn);part(box(1.15*L,.05,.05),o.col2,kn,.57*L*sd,0,0,false);
+   const y0=[-.7,-.25,.25,.7][k]*-sd;hip.rotation.y=y0;hip.userData={sd,y0};rig.legs.push(hip)}
+  return hit8(rig,1.8,1.2*L,2,.7*L)}
+ function golem(o){const rig=z8(o),body=rig.body,c=o.col,dk=o.col2,acc=o.acc||0xf2d04e;rig.gait='alt';
+  const trunk=new T.Group();body.add(trunk);rig.trunk=trunk;
+  part(box(1.1,.9,.7),c,trunk,0,1.75,0);part(box(.8,.5,.55),dk,trunk,0,1.15,0);
+  if(o.moss){part(box(1.16,.14,.76),o.moss,trunk,0,2.24,0,false);for(let i=0;i<3;i++)part(cone(.08,.4,4),o.moss,trunk,(i-1)*.35,2.45,-.1,false)}
+  if(o.gem){const gm=new T.Mesh(oct(.17),GLOW(acc));gm.position.set(0,1.8,.38);trunk.add(gm);rig.gem=gm;for(const s of[-1,1]){const cr=new T.Mesh(box(.05,.5,.05),GLOW(acc));cr.position.set(.3*s,1.65,.36);cr.rotation.z=.5*s;trunk.add(cr)}}
+  const head=new T.Group();head.position.set(0,2.4,.1);body.add(head);rig.head=head;part(box(.5,.42,.46),c,head,0,0,0);eye8(head,.12,.02,.24,o.eye||acc,.1);
+  if(o.crown)for(let i=0;i<3;i++)part(cone(.07,.26,4),acc,head,(i-1)*.15,.32,0,false);
+  if(o.bark)for(let i=0;i<4;i++)part(box(.06,.7,.06),dk,trunk,(i-1.5)*.26,1.8,.36,false);
+  rig.arms=[];for(const s of[-1,1]){const a=new T.Group();a.position.set(.72*s,2.05,0);body.add(a);part(box(.36,.72,.36),c,a,0,-.3,0);part(box(.46,.52,.46),dk,a,0,-.88,.06);a.userData.s=s;rig.arms.push(a)}
+  for(const s of[-1,1])rig.legs.push(legJ(body,.3*s,.95,0,{w:.36,d:.38,u:.45,l:.45,p:.1,c:dk,c2:c,pc:dk,amp:.4}));
+  return hit8(rig,1.8,2.8,1.2,1.4)}
+ function scarecrow(o){const rig=z8(o),body=rig.body;rig.gait='alt';const straw=0xe0c46a;
+  const trunk=new T.Group();body.add(trunk);rig.trunk=trunk;
+  part(box(.7,.8,.4),o.col,trunk,0,1.78,0);part(box(.74,.12,.44),o.col2,trunk,0,1.42,0,false);
+  for(let i=0;i<4;i++){const s=part(cone(.06,.36,3),straw,trunk,(i-1.5)*.18,1.24,.05,false);s.rotation.x=Math.PI}
+  const head=new T.Group();head.position.set(0,2.48,0);body.add(head);rig.head=head;part(ico(.3),0xd9b878,head,0,0,0);
+  part(cyl(.46,.46,.05,7),o.hat||0x4a3a2a,head,0,.22,0);part(cone(.25,.42,6),o.hat||0x4a3a2a,head,0,.45,0,false);
+  eye8(head,.1,.03,.27,o.eye||0xf6a23c,.08);part(box(.2,.03,.03),0x2b2320,head,0,-.12,.28,false);
+  rig.arms=[];for(const s of[-1,1]){const a=new T.Group();a.position.set(.38*s,2.02,0);body.add(a);part(box(.72,.15,.15),o.col,a,.36*s,0,0);
+   for(let k=0;k<3;k++){const st=part(cone(.04,.26,3),straw,a,.8*s,0,(k-1)*.06,false);st.rotation.z=-Math.PI/2*s}a.userData={s,side:1};rig.arms.push(a)}
+  for(const s of[-1,1])rig.legs.push(legJ(body,.16*s,1.36,0,{w:.15,d:.15,u:.66,l:.64,p:.06,c:o.col2,c2:0x6a4a2a,pc:0x2b2320,amp:.5}));
+  return hit8(rig,1.2,2.8,1,1.4)}
+ function sporecap(o){const rig=z8(o),body=rig.body;rig.gait='alt';
+  const trunk=new T.Group();body.add(trunk);rig.trunk=trunk;
+  part(cyl(.32,.42,1.1,7),0xe8dcc4,trunk,0,1.15,0);
+  const head=new T.Group();head.position.set(0,1.85,0);body.add(head);rig.head=head;
+  part(cone(.95,.72,8),o.col,head,0,.22,0);part(cyl(.9,.72,.12,8),o.col2,head,0,-.12,0,false);
+  for(let i=0;i<5;i++){const a=i*1.26;part(ico(.09),0xf4ecd8,head,Math.sin(a)*.5,.32,Math.cos(a)*.5,false)}
+  eye8(head,.14,-.36,.37,o.eye||0xbfe6a0,.08);
+  rig.arms=[];for(const s of[-1,1]){const a=new T.Group();a.position.set(.38*s,1.42,0);body.add(a);part(box(.14,.5,.14),0xe8dcc4,a,0,-.24,0,false);a.userData.s=s;rig.arms.push(a)}
+  rig.spores=[];for(let i=0;i<3;i++){const sp=new T.Mesh(ico(.07),GLOW(o.glow||0xc8f07a));sp.position.set(0,2.4,0);body.add(sp);sp.userData.k=i;rig.spores.push(sp)}
+  for(const s of[-1,1])rig.legs.push(legJ(body,.18*s,.62,0,{w:.2,d:.22,u:.3,l:.3,p:.06,c:0xe8dcc4,c2:0xd8c8a8,pc:o.col2,amp:.45}));
+  return hit8(rig,1.6,2.4,1.6,1.2)}
+ function flyer(o){const rig=z8(o),body=rig.body;rig.fly=o.h||1.9;rig.moth=!!o.moth;
+  const hv=new T.Group();hv.position.y=rig.fly;body.add(hv);rig.hover=hv;
+  const b=part(ico(.32),o.col,hv,0,0,0);b.scale.set(.8,.75,1.5);
+  if(o.moth)part(ico(.2),o.col2,hv,0,.02,-.52,false);else part(box(.42,.05,.48),o.col2,hv,0,0,-.62,false);
+  const head=new T.Group();head.position.set(0,.12,.48);hv.add(head);rig.head=head;part(box(.26,.24,.26),o.col,head,0,0,0,false);
+  if(o.moth){for(const s of[-1,1]){const an=part(box(.02,.02,.45),o.col2,head,.08*s,.18,.15,false);an.rotation.x=-.9}}
+  else{const bk=part(cone(.06,.24,4),o.beak||0xe0a040,head,0,-.04,.22,false);bk.rotation.x=Math.PI/2}
+  eye8(head,.09,.04,.13,o.eye||0xf2d04e,.06);
+  rig.wings=[];for(const s of[-1,1]){const w=new T.Group();w.position.set(.2*s,.08,0);hv.add(w);
+   part(box(.95,.03,o.moth?.8:.5),o.wing||o.col,w,.5*s,0,o.moth?.05:0);
+   part(box(.62,.025,o.moth?.6:.36),o.col2,w,1.15*s,0,o.moth?-.12:-.08,false);
+   if(o.glow){const gl=new T.Mesh(box(.2,.04,.2),GLOW(o.glow));gl.position.set(.62*s,.02,0);w.add(gl)}
+   w.userData.s=s;rig.wings.push(w)}
+  if(o.glow){const tg=new T.Mesh(oct(.12),GLOW(o.glow));tg.position.set(0,0,-.7);hv.add(tg)}
+  return hit8(rig,1.8,1.2,1.4,rig.fly)}
+ function toad(o){const rig=z8(o),body=rig.body;rig.gait='trot';
+  const trunk=new T.Group();body.add(trunk);rig.trunk=trunk;const bel=new T.Color(o.col).lerp(new T.Color(0xf0e6c0),.5).getHex();
+  const b=part(ico(.7),o.col,trunk,0,.72,-.05);b.scale.set(1.2,.75,1.1);part(box(.9,.12,.8),bel,trunk,0,.38,.1,false);
+  for(let i=0;i<5;i++)part(ico(.1),o.col2,trunk,(rand()-.5),1.06,(rand()-.5)*.8,false);
+  const head=new T.Group();head.position.set(0,.88,.65);body.add(head);rig.head=head;part(box(.8,.3,.45),o.col,head,0,0,0);
+  for(const s of[-1,1]){part(ico(.14),o.col,head,.25*s,.2,0,false);const e=new T.Mesh(box(.1,.1,.05),GLOW(o.eye||0xf2d04e));e.position.set(.25*s,.24,.13);head.add(e)}
+  const jaw=new T.Group();jaw.position.set(0,-.14,.05);head.add(jaw);rig.jaw=jaw;part(box(.76,.08,.42),bel,jaw,0,0,.02,false);
+  for(const [x,z,f] of[[-.42,.45,1],[.42,.45,1],[-.55,-.45,0],[.55,-.45,0]])rig.legs.push(legJ(body,x,.52,z,{w:f?.14:.26,d:f?.14:.3,u:f?.26:.24,l:f?.26:.26,p:.06,c:o.col,c2:o.col2,pc:o.col2,h0:f?0:-.6,k0:f?0:1,amp:.4}));
+  return hit8(rig,1.8,1.3,1.8,.6)}
+ function scorpion(o){const rig=beetle(o),h=rig.head;rig.v8=1;
+  rig.claws=[];for(const s of[-1,1]){const a=new T.Group();a.position.set(.3*s,0,.12);h.add(a);part(box(.1,.1,.55),o.col2,a,0,0,.27,false);part(box(.26,.15,.32),o.col,a,0,0,.66);a.userData.s=s;a.rotation.y=-.3*s;rig.claws.push(a)}
+  const tail=new T.Group();tail.position.set(0,.75,-1.05);rig.body.add(tail);rig.stinger=tail;let p=tail;
+  for(let k=0;k<4;k++){const sg=new T.Group();sg.position.set(0,k?.32:0,0);sg.rotation.x=k?.6:-.4;p.add(sg);part(box(.22-k*.02,.34,.22-k*.02),k%2?o.col2:o.col,sg,0,.17,0,false);p=sg}
+  const st=part(cone(.08,.32,4),o.sting||0xe0582a,p,0,.46,.08,false);st.rotation.x=1;return rig}
+ function imp(o){const rig=z8(o),body=rig.body;rig.gait='alt';
+  const trunk=new T.Group();body.add(trunk);rig.trunk=trunk;
+  part(box(.5,.55,.36),o.col,trunk,0,.96,0);part(box(.42,.14,.3),o.col2,trunk,0,.66,0,false);
+  const head=new T.Group();head.position.set(0,1.44,.05);body.add(head);rig.head=head;part(box(.46,.4,.4),o.col,head,0,0,0);
+  for(const s of[-1,1]){const hn=part(cone(.06,.3,4),o.horn||0x2b2320,head,.15*s,.32,-.02,false);hn.rotation.z=-.4*s;const ear=part(cone(.07,.3,3),o.col,head,.28*s,.04,0,false);ear.rotation.z=-1.3*s}
+  eye8(head,.1,.04,.21,o.eye||0xffd36b,.08);
+  rig.arms=[];for(const s of[-1,1]){const a=new T.Group();a.position.set(.32*s,1.14,0);body.add(a);part(box(.13,.5,.13),o.col,a,0,-.24,0,false);a.userData.s=s;rig.arms.push(a)}
+  if(o.flame){for(let k=0;k<2;k++){const f=new T.Mesh(cone(.13-k*.05,.34-k*.1,5),GLOW(k?0xffd36b:o.flame));f.position.set(0,-.48+k*.04,.04);rig.arms[1].add(f)}}
+  if(o.thorns)for(let i=0;i<4;i++){const t=part(cone(.05,.26,3),o.thorns,trunk,(i%2-.5)*.3,1.1+(i>>1)*.2,-.2,false);t.rotation.x=-1}
+  const tail=new T.Group();tail.position.set(0,.75,-.2);body.add(tail);rig.tail=tail;const tc=part(cone(.05,.6,3),o.col2,tail,0,0,-.3,false);tc.rotation.x=-Math.PI/2;
+  for(const s of[-1,1])rig.legs.push(legJ(body,.13*s,.7,0,{w:.13,d:.14,u:.34,l:.32,p:.05,c:o.col,c2:o.col2,pc:0x2b2320,amp:.6}));
+  return hit8(rig,1,1.7,1,.85)}
+ function serpent(o){const rig=z8(o),body=rig.body;const trunk=new T.Group();body.add(trunk);rig.trunk=trunk;rig.segs=[];
+  for(let i=0;i<7;i++){const r=.32-i*.03;const sg=new T.Group();sg.position.set(0,r,-.1-i*.48);trunk.add(sg);part(box(r*2,r*1.6,.52),i%2?o.col2:o.col,sg,0,0,0,i<4);
+   if(o.spine&&i<5)part(cone(.07,.26,4),o.spine,sg,0,r*.8+.12,0,false);if(o.glow&&i%2){const gl=new T.Mesh(box(r*1.6,.04,.3),GLOW(o.glow));gl.position.set(0,r*.82,0);sg.add(gl)}rig.segs.push(sg)}
+  const head=new T.Group();head.position.set(0,.95,.45);body.add(head);rig.head=head;
+  part(box(.32,.55,.3),o.col,head,0,-.42,-.15);part(box(.5,.26,.6),o.col,head,0,0,.1);eye8(head,.15,.08,.32,o.eye||0xf2d04e,.07);
+  const jaw=new T.Group();jaw.position.set(0,-.12,.05);head.add(jaw);rig.jaw=jaw;part(box(.44,.08,.5),o.col2,jaw,0,0,.18,false);
+  for(const s of[-1,1]){const f=part(cone(.03,.15,3),0xf4f0e4,head,.14*s,-.15,.32,false);f.rotation.x=Math.PI}
+  if(o.hood)for(const s of[-1,1]){const hd=part(box(.04,.6,.42),o.hood,head,.3*s,-.22,-.08,false);hd.rotation.z=.3*s}
+  return hit8(rig,1.2,1.4,3.4,.6)}
+ function sphinx(o){const rig=beast(o),h=rig.head;rig.v8=1;rig.wings=[];
+  for(const s of[-1,1]){const w=new T.Group();w.position.set(.28*s,1.45,.2);rig.trunk.add(w);const wi=new T.Group();wi.rotation.z=.75*s;wi.rotation.y=-.35*s;w.add(wi);part(box(.95,.05,.62),o.wing,wi,.47*s,0,-.1);part(box(.72,.035,.46),o.col2,wi,.95*s,.04,-.3,false);w.userData.s=s;rig.wings.push(w)}
+  for(const s of[-1,1])part(box(.08,.46,.32),0x2f6fb0,h,.22*s,-.12,-.05,false);part(box(.46,.1,.42),0xf2d04e,h,0,.22,-.02,false);
+  const gm=new T.Mesh(oct(.08),GLOW(0x7fd6c8));gm.position.set(0,.14,.21);h.add(gm);return rig}
+ function magmaSlime(o){const rig=slime(o);for(let i=0;i<5;i++){const c=new T.Mesh(box(.3,.05,.06),GLOW(i%2?0xf6a23c:0xffd36b));const a=i*1.25;c.position.set(Math.sin(a)*.7,.75+(i%3)*.15,Math.cos(a)*.7);c.rotation.set(0,a,.4);rig.body.add(c)}return rig}
+ function mossSlug(o){const rig=slime(o);const sh=part(ico(.55),o.shell,rig.body,0,1.25,-.25);sh.scale.set(.9,.8,1);for(let i=0;i<3;i++)part(cone(.07,.35,4),o.col2,rig.body,(i-1)*.25,1.68,-.2,false);return rig}
+ const SPIT={atk:2.6,reach:11,aggro:13,dmgK:.8,spit:1},SKIT={speed:8.6,hpK:.62,dmgK:.6,atk:1.25},BRUTE={speed:3.9,hpK:1.8,dmgK:1.6,atk:3,radius:1.4};
+ const E=(o)=>Object.assign({elite:1,zElite:1,aggro:15,reach:3.8,radius:1.9,atk:2.5,hpK:5,dmgK:1.7,speed:5.8},o);
+ Object.assign(MOBS,{
+  boar:{name:'Thistle Boar',build:()=>boar({col:0x7a5a44,col2:0x3e2c22,eye:0xf2d04e,s:.95}),speed:6,aggro:9,reach:2.2,radius:1,atk:2.1},
+  stag:{name:'Bramble Stag',build:()=>stag({col:0xa0704a,col2:0x6a4630,eye:0xf6f0e2,s:1.05}),speed:7,aggro:9,reach:2.4,radius:1,atk:2},
+  twigspider:Object.assign({name:'Twig Spider',build:()=>spider({col:0x6a5032,col2:0x3e2e1e,eye:0x9ae07a,mark:0x9ab45a,s:.9}),aggro:10,reach:2.2,radius:.9},SKIT),
+  barkback:Object.assign({name:'Barkback',build:()=>golem({col:0x6a4e34,col2:0x4a3624,moss:0x5e8f4a,bark:1,eye:0xc8f07a}),aggro:10,reach:2.8,plateH:3.4},BRUTE),
+  antlerking:E({name:'Old Antlerking',build:()=>stag({col:0x8a5a38,col2:0x4e3220,eye:0xf2d04e,s:1.9,ant:0xf2d04e}),plateH:4.6}),
+  hawk:Object.assign({name:'Kitewing Hawk',build:()=>flyer({col:0xb08a5a,col2:0x5a3e2a,wing:0xd8b480,h:1.9}),aggro:11,reach:2.4,radius:.9,plateH:3.1},SKIT),
+  ram:Object.assign({name:'Crumple Ram',build:()=>ram({col:0x6a5a4a,col2:0x3e342a,eye:0xf6f0e2,s:1.05}),aggro:9,reach:2.6},BRUTE),
+  strawman:Object.assign({name:'Strawman',build:()=>scarecrow({col:0x8a6a4a,col2:0x5a4632,hat:0x3e3226}),radius:.9,plateH:3.3,proj:'seed'},SPIT),
+  harvester:E({name:'The Hollow Harvester',build:()=>scarecrow({col:0x5a4a3e,col2:0x2e2620,hat:0x1e1a16,eye:0xe0582a,s:1.9}),plateH:5.4}),
+  sporecap:Object.assign({name:'Sporecap Shambler',build:()=>sporecap({col:0xb05a8a,col2:0x6a3a5a,glow:0xe0a0f0}),radius:1,plateH:3,proj:'spore'},SPIT),
+  mossslug:Object.assign({name:'Moss Slug',build:()=>mossSlug({col:0x6a9a54,col2:0x3e5e32,shell:0x8a7a5a,eye:0xf6f0e2,s:1.05}),aggro:9,reach:2.4},BRUTE),
+  glowmoth:Object.assign({name:'Glowmoth',build:()=>flyer({col:0x8a7ab0,col2:0x4a3e6a,wing:0xc8b8e8,moth:1,glow:0xbfe6a0,eye:0xbfe6a0,h:2}),aggro:11,reach:2.4,radius:.9,plateH:3.2},SKIT),
+  mycel:E({name:'Grandmother Mycel',build:()=>sporecap({col:0x8a3a6a,col2:0x4a2040,glow:0xf0c0ff,s:2.1}),plateH:5.4,reach:4.4}),
+  bogtoad:Object.assign({name:'Bog Toad',build:()=>toad({col:0x5a7a3e,col2:0x3a4e28,eye:0xf2d04e,s:1.05}),radius:1,proj:'goo'},SPIT),
+  scorpion:{name:'Thornsting Scorpion',build:()=>scorpion({col:0x7a5a2e,col2:0x3e2e18,eye:0xe0582a,sting:0x8ad04e}),speed:5.4,aggro:10,reach:2.6,radius:1.1,atk:2.1},
+  thornling:Object.assign({name:'Thornling',build:()=>imp({col:0x5a7a3a,col2:0x3a4e26,horn:0x6a4a2a,thorns:0x8a6a3a,eye:0xe0e07a,s:1.2}),aggro:10,reach:2,radius:.7},SKIT),
+  briarserpent:{name:'Briar Serpent',build:()=>serpent({col:0x4e6a34,col2:0x6a7a3e,spine:0x8a5a32,eye:0xe0582a}),speed:5.6,aggro:10,reach:2.6,radius:1,atk:2},
+  thornqueen:E({name:'The Bramble Queen',build:()=>scorpion({col:0x5a3a4a,col2:0x2e1e28,eye:0xff7a9a,sting:0xe97a8a,s:2.1}),plateH:4.4}),
+  sootimp:Object.assign({name:'Soot Imp',build:()=>imp({col:0x4a3c3a,col2:0x2a2222,horn:0xe0582a,flame:0xf6a23c,eye:0xf6a23c,s:1.35}),radius:.7,proj:'ember'},SPIT),
+  cinderwyrm:Object.assign({name:'Cinder Wyrmling',build:()=>serpent({col:0x2e2626,col2:0x4a3432,spine:0xe0582a,glow:0xf6a23c,eye:0xffd36b,hood:0x6a2a20,s:1.3}),aggro:11,reach:2.4,radius:1},SKIT),
+  obsidian:Object.assign({name:'Obsidian Sentinel',build:()=>golem({col:0x2a2630,col2:0x18161c,gem:1,acc:0xf6a23c,eye:0xf6a23c}),aggro:10,reach:2.8,plateH:3.4},BRUTE),
+  flamekite:Object.assign({name:'Flamekite',build:()=>flyer({col:0x8a2a20,col2:0x3a1a16,wing:0xd04a2a,glow:0xffd36b,beak:0x2b2320,eye:0xffd36b,h:2.3}),radius:.9,plateH:3.4,proj:'ember'},SPIT),
+  pyremaw:E({name:'Pyremaw',build:()=>{const r=croc({col:0x2a2222,col2:0x5a2a1e,s:2.1});for(let i=0;i<6;i++){const c=new T.Mesh(box(.14,.06,.3),GLOW(i%2?0xf6a23c:0xffd36b));c.position.set((i%2-.5)*.6,.95,.7-(i>>1)*.6);r.trunk.add(c)}return r},plateH:4.2}),
+  scarab:{name:'Gilded Scarab',build:()=>beetle({col:0xd8a838,col2:0x6a4a1e,eye:0x7fd6c8,s:1.15}),speed:5,aggro:10,reach:2.4,radius:1.1,atk:2.2,hpK:1.15},
+  dunestrider:Object.assign({name:'Dune Strider',build:()=>spider({col:0xc8a070,col2:0x8a6a44,eye:0x2f6fb0,mark:0xd8b860,leg:1.45}),aggro:11,reach:2.4,radius:1,plateH:3.2},SKIT),
+  giltsentry:Object.assign({name:'Gilt Sentry',build:()=>golem({col:0xd8b860,col2:0x8a6a3a,crown:1,gem:1,acc:0x7fd6c8,eye:0x7fd6c8}),radius:1.4,plateH:3.4,proj:'light'},SPIT),
+  sphinx:E({name:'The Sun-Gilt Sphinx',build:()=>sphinx({col:0xd8b070,col2:0x8a6a3a,wing:0xf2d48a,eye:0x7fd6c8,s:2.2}),plateH:4.8})});
+ Object.assign(JUNK,{boar:['Bristle tuft','Muddy page'],stag:['Shed paper antler','Torn hide card'],twigspider:['Twig leg','Sticky thread'],barkback:['Bark plate','Mossy chip'],antlerking:['Golden antler tip'],
+  hawk:['Kite feather','Snapped string'],ram:['Crumpled wool','Horn curl'],strawman:['Handful of straw','Burlap patch'],harvester:['Rusted sickle blade'],
+  sporecap:['Spore puff','Cap shaving'],mossslug:['Mossy shell chip','Slime trail page'],glowmoth:['Glowing wing dust','Moth wing scrap'],mycel:['Ancient spore pod'],
+  bogtoad:['Bog wart','Wet paper tongue'],scorpion:['Stinger tip','Chitin flake'],thornling:['Thorn bundle','Tiny horn'],briarserpent:['Shed briar skin','Fang'],thornqueen:['Rose-red stinger'],
+  sootimp:['Soot smudge','Cinder horn'],cinderwyrm:['Smouldering scale','Ash-dusted fang'],obsidian:['Obsidian chip','Cooling core shard'],flamekite:['Burnt kite cloth','Ember feather'],pyremaw:['Molten tooth'],
+  scarab:['Gilt shell flake','Golden leg'],dunestrider:['Sand-polished leg','Silk strand'],giltsentry:['Gold leaf plate','Teal glass eye'],sphinx:['Sun-gilt feather']});
+ // spawn: three kinds per zone, each kind covering part of the zone's level band; one rare named elite per zone
+ const SPAWN8={vale:[['boar',6]],west:[['stag',8],['twigspider',7],['barkback',6]],south:[['hawk',7],['ram',7],['strawman',7]],moss:[['glowmoth',7],['mossslug',6],['sporecap',7]],
+  fens:[['bogtoad',7]],thorn:[['thornling',7],['briarserpent',7],['scorpion',7]],ash:[['sootimp',7]],cinder:[['cinderwyrm',7],['flamekite',7],['obsidian',6]],gild:[['dunestrider',7],['scarab',7],['giltsentry',7]]};
+ const ELITE8={west:'antlerking',south:'harvester',moss:'mycel',thorn:'thornqueen',cinder:'pyremaw',gild:'sphinx'};
+ const campOk=(x,z,pad=14)=>{for(const k in FACTIONS){const c=FACTIONS[k].camp;if(Math.hypot(x-c.x,z-c.z)<CAMP_R+pad)return false}return true};
+ const clearOk=(x,z,pad=2)=>slopeAt(x,z)<.4&&!colliders.some(c=>Math.abs(c.x-x)<9&&Math.abs(c.z-z)<9&&Math.hypot(c.x-x,c.z-z)<(c.r||1)+pad);
+ rand=mulberry(8080);
+ for(const Z of ZONES){const L=SPAWN8[Z.id];if(!L)continue;const cx=Z.i*ZS,cz=Z.j*ZS,span=Z.lv[1]-Z.lv[0];
+  L.forEach(([kind,cnt],ki0)=>{const ki=L.length===1?(Z.id==='vale'?1:2):ki0;const l0=Z.lv[0]+Math.floor(span*ki/4),l1=Math.max(l0,Z.lv[0]+Math.floor(span*(ki+2)/4));let n=0;
+   for(let t=0;t<500&&n<cnt;t++){const x=cx+(rand()*2-1)*92,z=cz+(rand()*2-1)*92;if(!freeAt(x,z,8)||!campOk(x,z,Z.id==='vale'?34:14)||!clearOk(x,z))continue;if(Math.hypot(x-cx-20,z-cz+120)<18||Math.hypot(x-cx-20,z-cz-120)<18)continue;if(Math.hypot(x-DUNGEON.x,z-DUNGEON.z)<14)continue;if(units.some(u=>Math.hypot(u.x-x,u.z-z)<7))continue;mobAt(kind,x,z,l0+n%(l1-l0+1));n++}})}
+ for(const zid in ELITE8){const Z=ZONES.find(z=>z.id===zid);if(!Z)continue;const cx=Z.i*ZS,cz=Z.j*ZS;let sp=null;
+  for(let t=0;t<300&&!sp;t++){const a=rand()*6.28,r=45+rand()*40,x=cx+Math.sin(a)*r,z=cz+Math.cos(a)*r;if(freeAt(x,z,10)&&campOk(x,z)&&clearOk(x,z,3)&&getH(x,z)<8&&!units.some(u=>Math.hypot(u.x-x,u.z-z)<9))sp=[x,z]}
+  if(!sp)sp=dry(cx+50,cz+50);mobAt(ELITE8[zid],sp[0],sp[1],Math.min(LCAP,Z.lv[1]))}
+ // behaviours: spitters lob a projectile instead of hitting in melee; rare elites take longer to come back
+ {const _pm=projMesh;projMesh=function(k){if(k==='seed'||k==='spore'||k==='goo'||k==='ember'){const g=new T.Group();
+   if(k==='seed')for(let i=0;i<3;i++){const s=part(box(.07,.07,.3),0xe0c46a,g,(i-1)*.1,(i%2)*.08,0,false)}
+   else g.add(new T.Mesh(k==='ember'?oct(.22):ico(.2),GLOW(k==='spore'?0xe0a0f0:k==='goo'?0x6a8a3a:0xf6a23c)));return g}return _pm(k)};
+  const _hp8=hurtPlayer;hurtPlayer=function(amt,src){if(src&&src.spit&&!src._fly&&!src.dead&&!src.npc){const u=src;
+    shoot(u.proj||'goo',P,()=>{if(u.dead)return;u._fly=1;try{_hp8(amt,u)}finally{u._fly=0}},u.proj==='light'?26:17,{x:u.x,y:standH(u.x,u.z)+(u.rig.fly||1.2)*((u.rig.body&&u.rig.body.scale.x)||1),z:u.z});return}
+   return _hp8(amt,src)};
+  const _k8=killUnit;killUnit=function(u){const was=u.dead;_k8(u);if(!was&&u.dead&&u.zElite)u.respawn=150}}
+ // animation for the new rigs: wing beats and hover, arm swings, serpent sway, spores, claws and stinger
+ {const _uu8=updateUnits;updateUnits=function(dt){_uu8(dt);const t=performance.now()*.001;
+  for(const u of units){const r=u.rig;if(!r||!r.v8||u.dead||u.culled)continue;const mv=u.state!=='idle'||u.wp?1:0,atk=Math.sin(clamp(u.lunge/.35,0,1)*Math.PI);
+   if(r.hover){r.hover.position.y=r.fly+Math.sin(t*2.2+r.seed)*.2-atk*.7;const f=r.moth?8:11;for(const w of r.wings)w.rotation.z=w.userData.s*(Math.sin(t*f+r.seed)*.65+.1)}
+   if(r.arms)for(const a of r.arms){const s=a.userData.s;if(a.userData.side)a.rotation.z=s*(Math.sin(t*2+r.seed)*.12+atk*.8);else a.rotation.x=Math.sin(u.anim+(s>0?Math.PI:0))*.55*mv-atk*1.5}
+   if(r.segs)r.segs.forEach((sg,i)=>sg.position.x=Math.sin(t*(mv?8:2.2)-i*.9+r.seed)*(.06+.045*i)*(mv?1.5:1));
+   if(r.claws)for(const c of r.claws)c.rotation.y=c.userData.s*(-.3+atk*.6+Math.sin(t*2+r.seed)*.06);
+   if(r.stinger)r.stinger.rotation.x=-atk*.9+Math.sin(t*1.6+r.seed)*.06;
+   if(r.spores)for(const sp of r.spores){const k=(t*.5+sp.userData.k/3+r.seed)%1;sp.position.set(Math.sin(k*9+sp.userData.k*2)*.7,2.2+k*1.4,Math.cos(k*9)*.5);sp.scale.setScalar(1-k*.6)}
+   if(r.gem)r.gem.rotation.y+=dt*1.5}}}
 
  // ---- zone quest givers and a guard at every outpost ----
  for(const o of OUTPOSTS){const d=ZQ[o.zone].givers[o.fac],face=Math.atan2(-o.x+ (o.zone==='fens'?20:240),-o.z+(o.zone==='fens'?-240:-30));
