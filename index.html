@@ -4696,7 +4696,7 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last
  }else{
   if(camera.view&&camera.view.enabled)camera.clearViewOffset();
   updatePlayer(dt);updateUnits(dt);updateProjs(dt);
-  const tx=P.x,ty=P.y+1.6,tz=P.z;let cx=tx+Math.sin(yaw)*Math.cos(pitch)*camD,cz=tz+Math.cos(yaw)*Math.cos(pitch)*camD,cy=ty+Math.sin(pitch)*camD;cy=Math.max(cy,standH(cx,cz)+.6);
+  const tx=P.x,ty=P.y+1.6,tz=P.z;const inI=!!P.inst,cD=inI?Math.min(camD,7.5):camD,cP=inI?Math.min(pitch,.5):pitch;let cx=tx+Math.sin(yaw)*Math.cos(cP)*cD,cz=tz+Math.cos(yaw)*Math.cos(cP)*cD,cy=ty+Math.sin(cP)*cD;cy=Math.max(cy,standH(cx,cz)+.6);if(inI)cy=Math.min(cy,P.y+4.6); // inside dungeons the camera stays close and low so it never rises over the walls
   camera.position.set(cx,cy,cz);camera.lookAt(tx,ty,tz);
   sun.position.set(P.x+40,70,P.z+25);sun.target.position.set(P.x,0,P.z);
   updateHud(dt)}
