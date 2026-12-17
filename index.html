@@ -4717,6 +4717,70 @@ const saved=hotData.save||loadSave();
    if(L.lv===2)lodSet(L.all,true);else if(L.lv===1){lodSet(L.outl,true);lodSet(L.small,true)}
    if(lv===2)lodSet(L.all,false);else if(lv===1){lodSet(L.outl,false);lodSet(L.small,false)}L.lv=lv}}}
 
+/* =================== v10: BALANCE + MOUSE LOCK + FULLSCREEN =================== */
+// Balance (Michael): player damage to mobs, all XP gains and mob money drops are 12.5% lower.
+{const _heB=hitEnemy;hitEnemy=function(u,amt,opts){if(u&&!u.isPlayer&&amt>0)amt*=.875;return _heB(u,amt,opts)}}
+{const _gxB=gainXp;gainXp=function(n){return _gxB(Math.max(1,Math.round(n*.875)))}}
+{const _rlB=rollLoot;rollLoot=function(u){const L=_rlB(u);if(L&&L.coins)L.coins=Math.max(0,Math.round(L.coins*.875));return L}}
+// Mouse lock: on desktop the real mouse is captured (Pointer Lock) and a drawn cursor stays inside the game window, so clicks can
+// never land outside it. Everything still works through the drawn cursor: clicking UI, targeting, dragging the camera, tooltips.
+// Esc (or Alt+Tab) releases it; click the game to capture again. L toggles the lock on or off. A fullscreen button sits in the menu.
+{const fine=matchMedia('(pointer:fine)').matches&&!isTouch;
+ const st=document.createElement('style');st.textContent=`#vcur{position:fixed;left:0;top:0;width:22px;height:22px;pointer-events:none;z-index:99999;display:none;transform:translate(-2px,-2px)}
+#vcur svg{width:22px;height:22px;filter:drop-shadow(1px 1px 0 rgba(0,0,0,.35))}body.locked,body.locked *{cursor:none!important}
+#lockHint{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:9998;background:#fff8e6;border:2px solid #2b2320;border-radius:6px;padding:4px 10px;font:800 13px Nunito,sans-serif;color:#2b2320;pointer-events:none;opacity:.92}
+#lockHint.hide{display:none}#toast,#toast *{pointer-events:none}`;document.head.appendChild(st);
+ const cur=document.createElement('div');cur.id='vcur';cur.innerHTML='<svg viewBox="0 0 24 24"><path d="M2 2 L2 19 L7 14.5 L10.5 22 L13.5 20.6 L10 13.2 L16.5 13.2 Z" fill="#fff8e6" stroke="#2b2320" stroke-width="1.8" stroke-linejoin="round"/></svg>';document.body.appendChild(cur);
+ const hint=document.createElement('div');hint.id='lockHint';hint.className='hide';document.body.appendChild(hint);
+ const LK={on:fine&&localStorage.getItem('inkfold.mouselock')!=='0',locked:false,x:innerWidth/2,y:innerHeight/2,over:null,down:null};window.MOUSELOCK=LK;
+ const showHint=()=>{if(!fine||!LK.on||LK.locked||mode!=='game'){hint.classList.add('hide');return}hint.textContent='Click the game to lock the mouse inside it · L turns mouse lock off';hint.classList.remove('hide')};
+ const tryLock=()=>{if(!LK.on||LK.locked||mode!=='game')return;try{const r=canvas.requestPointerLock&&canvas.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(e){}};
+ // pointer capture fails for drawn-cursor events; keep it from breaking the handlers
+ for(const el of[canvas,$('joy')]){if(!el)continue;const sp=el.setPointerCapture.bind(el),rp=el.releasePointerCapture.bind(el);el.setPointerCapture=id=>{try{sp(id)}catch(e){}};el.releasePointerCapture=id=>{try{rp(id)}catch(e){}}}
+ const fire=(el,type,x,y,btn,extra)=>{if(!el)return;const o=Object.assign({bubbles:!/enter|leave/.test(type),cancelable:true,composed:true,clientX:x,clientY:y,screenX:x,screenY:y,button:btn,buttons:LK.down!=null?(LK.down===2?2:1):0,pointerId:1,pointerType:'mouse',isPrimary:true,view:window},extra||{});
+  try{el.dispatchEvent(type.startsWith('pointer')?new PointerEvent(type,o):type==='contextmenu'||type.startsWith('mouse')||type==='click'?new MouseEvent(type,o):new Event(type,o))}catch(e){}};
+ const at=(x,y)=>{cur.style.display='none';const el=document.elementFromPoint(x,y);cur.style.display='block';return el};
+ const hover=el=>{const prev=LK.over;if(prev===el)return;const chain=n=>{const a=[];for(;n;n=n.parentElement)a.push(n);return a};const pa=chain(prev),na=chain(el);
+  for(const n of pa)if(!na.includes(n)){fire(n,'pointerleave',LK.x,LK.y,0);fire(n,'mouseleave',LK.x,LK.y,0)}if(prev)fire(prev,'pointerout',LK.x,LK.y,0);
+  if(el)fire(el,'pointerover',LK.x,LK.y,0);for(const n of na.slice().reverse())if(!pa.includes(n)){fire(n,'pointerenter',LK.x,LK.y,0);fire(n,'mouseenter',LK.x,LK.y,0)}LK.over=el};
+ document.addEventListener('pointerlockchange',()=>{LK.locked=document.pointerLockElement===canvas;document.body.classList.toggle('locked',LK.locked);cur.style.display=LK.locked?'block':'none';
+  if(LK.locked){cur.style.left=LK.x+'px';cur.style.top=LK.y+'px'}else{if(LK.down!=null){fire(LK.downEl||canvas,'pointerup',LK.x,LK.y,LK.down);LK.down=null}hover(null)}showHint()});
+ document.addEventListener('pointerlockerror',()=>{LK.locked=false;showHint()});
+ // real events while locked: swallow them and re-send them at the drawn cursor
+ const grab=e=>{if(!LK.locked||!e.isTrusted)return false;e.stopImmediatePropagation();e.preventDefault();return true};
+ addEventListener('pointermove',e=>{if(!grab(e))return;const dx=e.movementX||0,dy=e.movementY||0;
+  if(LK.down!=null&&LK.downEl===canvas&&drag){ // camera drag: move the camera, keep the cursor still
+   const tx=drag.x+dx,ty=drag.y+dy;fire(canvas,'pointermove',tx,ty,LK.down);return}
+  LK.x=clamp(LK.x+dx,0,innerWidth-2);LK.y=clamp(LK.y+dy,0,innerHeight-2);cur.style.left=LK.x+'px';cur.style.top=LK.y+'px';
+  const el=at(LK.x,LK.y);hover(el);fire(LK.down!=null?(LK.downEl||el):el,'pointermove',LK.x,LK.y,LK.down??0);fire(el,'mousemove',LK.x,LK.y,0)},true);
+ addEventListener('pointerdown',e=>{if(!LK.locked||!e.isTrusted)return;grab(e);const el=at(LK.x,LK.y);LK.down=e.button;LK.downEl=el;fire(el,'pointerdown',LK.x,LK.y,e.button);fire(el,'mousedown',LK.x,LK.y,e.button);
+  if(el&&el!==canvas&&typeof el.focus==='function'&&/INPUT|TEXTAREA|SELECT/.test(el.tagName))el.focus()},true);
+ addEventListener('pointerup',e=>{if(!LK.locked||!e.isTrusted)return;grab(e);const el=at(LK.x,LK.y),dn=LK.downEl,b=e.button;LK.down=null;LK.downEl=null;
+  if(dn===canvas&&drag){fire(canvas,'pointerup',drag.x,drag.y,b)}else{fire(dn||el,'pointerup',LK.x,LK.y,b);fire(el,'mouseup',LK.x,LK.y,b);
+   if(el&&dn&&(el===dn||dn.contains(el)||el.contains(dn))){if(b===0)fire(el,'click',LK.x,LK.y,0);else if(b===2)fire(el,'contextmenu',LK.x,LK.y,2)}}},true);
+ for(const t of['click','mousedown','mouseup','contextmenu','auxclick','dblclick'])addEventListener(t,e=>{if(LK.locked&&e.isTrusted){e.stopImmediatePropagation();e.preventDefault()}},true);
+ addEventListener('wheel',e=>{if(!LK.locked||!e.isTrusted)return;const el=at(LK.x,LK.y);if(el===canvas)return; // canvas handles its own zoom
+  e.stopImmediatePropagation();const sc=el&&el.closest&&(()=>{for(let n=el;n;n=n.parentElement){const s=getComputedStyle(n);if(/(auto|scroll)/.test(s.overflowY)&&n.scrollHeight>n.clientHeight)return n}return null})();if(sc)sc.scrollTop+=e.deltaY},{capture:true,passive:true});
+ // capture on any click into the game while unlocked
+ canvas.addEventListener('pointerdown',()=>{if(!LK.locked)setTimeout(tryLock,0)});
+ addEventListener('keydown',e=>{if(e.code==='KeyL'&&mode==='game'&&!/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||'')){LK.on=!LK.on;localStorage.setItem('inkfold.mouselock',LK.on?'1':'0');
+  if(!LK.on&&LK.locked)document.exitPointerLock();toast&&toast(LK.on?'Mouse lock on':'Mouse lock off',LK.on?'Click the game to capture the mouse. Esc releases it.':'Press L to turn it back on.');if(LK.on)tryLock();showHint()}});
+ addEventListener('resize',()=>{LK.x=clamp(LK.x,0,innerWidth-2);LK.y=clamp(LK.y,0,innerHeight-2)});
+ setInterval(showHint,1000);
+ // fullscreen button in the menu (desktop and phone)
+ const fsOK=!!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);
+ if(fsOK&&$('menu')){const b=document.createElement('button');b.id='mFull';b.title='Fullscreen (F11)';b.setAttribute('aria-label','Fullscreen');b.textContent='⛶';
+  b.addEventListener('click',()=>{const d=document;if(d.fullscreenElement||d.webkitFullscreenElement){(d.exitFullscreen||d.webkitExitFullscreen).call(d)}else{const el=d.documentElement;const p=(el.requestFullscreen||el.webkitRequestFullscreen).call(el,{navigationUI:'hide'});if(p&&p.then)p.then(()=>{if(LK.on&&fine)setTimeout(tryLock,50)}).catch(()=>err('Fullscreen is blocked here. Try the installed app or press F11.'))}});
+  $('menu').appendChild(b)}
+ const hb=document.querySelector('#help tbody');if(hb)hb.insertAdjacentHTML('beforeend','<tr><td>Mouse lock</td><td>On a computer the mouse stays inside the game. Click the game to capture it, Esc to release it, L to turn the lock on or off. The ⛶ button goes fullscreen.</td></tr>');
+}
+
+// installable app (PWA) when served from its own site, e.g. GitHub Pages; does nothing on claude.ai or inside the desktop app
+{const h=location.hostname;if(/^https?:$/.test(location.protocol)&&!/claude\.ai$|claudeusercontent|anthropic/.test(h)&&!navigator.userAgent.includes('Electron')){
+ const l=document.createElement('link');l.rel='manifest';l.href='manifest.webmanifest';document.head.appendChild(l);
+ const ic=document.createElement('link');ic.rel='icon';ic.href='icons/icon-192.png';document.head.appendChild(ic);
+ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});}}
+
 showCreate(saved);
 requestAnimationFrame(frame);
 }

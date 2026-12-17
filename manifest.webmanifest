@@ -1,0 +1,16 @@
+{
+  "name": "Inkfold Realms",
+  "short_name": "Inkfold",
+  "description": "A low poly paper-craft fantasy adventure.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#f4ecd8",
+  "theme_color": "#2b2320",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

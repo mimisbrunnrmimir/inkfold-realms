@@ -1,0 +1,39 @@
+name: Build Windows app
+# Builds InkfoldRealms Setup .exe and a portable .exe on a free GitHub Windows runner and attaches them to a release.
+on:
+  push:
+    branches: [main]
+    paths: ['index.html', 'desktop/**', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Bundle the game
+        shell: bash
+        run: |
+          mkdir -p desktop/game
+          cp index.html desktop/game/index.html
+          curl -sSL -o desktop/game/three.min.js https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js
+      - name: Build
+        working-directory: desktop
+        run: |
+          npm install --no-audit --no-fund
+          npx electron-builder --win --x64 --publish never
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-${{ github.run_number }}
+          name: Inkfold Realms for Windows (build ${{ github.run_number }})
+          make_latest: true
+          body: |
+            Download **InkfoldRealms-Setup.exe** to install (adds a desktop shortcut), or **InkfoldRealms-Portable.exe** to run without installing.
+            Windows may show a SmartScreen warning because the app is not code-signed: click "More info", then "Run anyway".
+          files: |
+            desktop/dist/*.exe

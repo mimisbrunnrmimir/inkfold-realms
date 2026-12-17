@@ -1,0 +1,55 @@
+{
+  "name": "inkfold-realms",
+  "productName": "Inkfold Realms",
+  "version": "1.0.0",
+  "description": "Inkfold Realms desktop app",
+  "main": "main.js",
+  "author": "Inkfold Realms",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "io.github.inkfoldrealms",
+    "productName": "Inkfold Realms",
+    "files": [
+      "main.js",
+      "game/**",
+      "icon.png"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Inkfold Realms",
+      "artifactName": "InkfoldRealms-Setup.exe"
+    },
+    "portable": {
+      "artifactName": "InkfoldRealms-Portable.exe"
+    },
+    "directories": {
+      "output": "dist"
+    }
+  }
+}
