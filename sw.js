@@ -1,5 +1,5 @@
 // Inkfold Realms service worker: lets the installed app start fast and work offline for single player.
-const CACHE='inkfold-v10-1';
+const CACHE='inkfold-v10-2';
 const CORE=['./','./index.html','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png',
  'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>Promise.all(CORE.map(u=>c.add(u).catch(()=>{})))).then(()=>self.skipWaiting()))});
