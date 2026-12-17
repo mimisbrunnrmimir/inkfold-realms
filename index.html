@@ -3966,7 +3966,7 @@ const NEXTZ={vale:'Level up in Westwold Woods (3 to 8), Southfold Downs (5 to 10
   for(const zid in ZQ){const o=zqs(zid),g=OUTPOSTS.find(p=>p.zone===zid&&p.fac===ME.fac);ZQ[zid].list.forEach((Q,k)=>{const s=o.s[k];if(s.st!==1)return;
    h+=`<div class="zql"><b>${esc(Q.title)}</b>${s.count>=Q.need?'Done. Return to '+esc(g.giver.name)+' at '+esc(g.name)+'.':`${s.count} / ${Q.need} ${Q.kind==='collect'?esc(Q.item.toLowerCase())+'s':'slain'}<br><span style="color:var(--soft)">${esc(Q.where)}</span>`}</div>`})}
   if(h){if(QUESTS[P.q.i])el.innerHTML+=h;else el.innerHTML=h}};
- (window.QLOG=window.QLOG||[]).push(()=>{const r=[];for(const zid in ZQ){const o=zqs(zid),Z=ZONES.find(z=>z.id===zid);ZQ[zid].list.forEach((Q,k)=>{const q=o.s[k];if(q.st!==1)return;r.push({title:Q.title,sub:Z?Z.name:'',prog:`${q.count} / ${Q.need}`,drop:()=>{q.st=0;q.count=0}})})}return r});
+ (window.QLOG=window.QLOG||[]).push(()=>{const r=[];for(const zid in ZQ){const o=zqs(zid),Z=ZONES.find(z=>z.id===zid);ZQ[zid].list.forEach((Q,k)=>{const q=o.s[k];if(q.st!==1)return;const g=OUTPOSTS.find(p=>p.zone===zid&&p.fac===ME.fac);r.push({title:Q.title,sub:Z?Z.name:'',prog:`${q.count} / ${Q.need} ${Q.kind==='collect'?Q.item.toLowerCase()+'s':'slain'}`,done:q.count>=Q.need,ret:g?g.giver.name+' at '+g.name:'the quest giver',text:Q.text,where:Q.where,drop:()=>{q.st=0;q.count=0}})})}return r});
 
  // ---- giver dialogs ----
  function openZoneGiver(gv){const zid=gv.zgiver,L=ZQ[zid].list,o=zqs(zid),Z=ZONES.find(z=>z.id===zid),d=$('dlg');
@@ -4135,7 +4135,7 @@ const NEXTZ={vale:'Level up in Westwold Woods (3 to 8), Southfold Downs (5 to 10
     Q.kind==='visit'?'Go to '+esc(Z.land)+'.':`${o.c} / ${Q.need} ${Q.kind==='collect'?esc(Q.item.toLowerCase())+'s':'slain'}<br><span style="color:var(--soft)">${esc(Q.where)}</span>`;
    h+=`<div class="zql"><b>${esc(Q.title)}</b>${prog}</div>`}
   if(!h)return;const inStart=(zoneAt(P.x,P.z)||{}).start;if(inStart)el.innerHTML=h;else el.innerHTML=h+el.innerHTML};
- (window.QLOG=window.QLOG||[]).push(()=>{const r=[];for(const Z of SZ){const cur=szCur(Z.id);if(!cur||!cur.o.a)continue;const {o,Q}=cur;r.push({title:Q.title,sub:Z.name,prog:Q.need?`${o.c} / ${Q.need}`:'',drop:()=>{o.a=0;o.c=0;(window.QHIDE=window.QHIDE||{})['sz:'+Z.name]=1}})}return r});
+ (window.QLOG=window.QLOG||[]).push(()=>{const r=[];for(const Z of SZ){const cur=szCur(Z.id);if(!cur||!cur.o.a)continue;const {o,Q}=cur;const gv=SZNPC[Z.id].gv;r.push({title:Q.title,sub:Z.name,prog:Q.kind==='travel'?(o.c?'Report to '+GIVERS[Z.fac].name+' at '+FACTIONS[Z.fac].campName:'Take the waystone out of '+Z.campName):Q.kind==='visit'?'Go to '+Z.land:`${o.c} / ${Q.need} ${Q.kind==='collect'?Q.item.toLowerCase()+'s':'slain'}`,done:Q.kind!=='travel'&&o.c>=Q.need,ret:gv.name+' at '+Z.campName,text:Q.text,where:Q.where,drop:()=>{o.a=0;o.c=0;(window.QHIDE=window.QHIDE||{})['sz:'+Z.name]=1}})}return r});
  // save, load, first spawn and respawn
  const _ms=makeSave;makeSave=function(){const o=_ms();o.sz=P.sz||{};return o};
  const placeStart=Z=>{const t=Math.atan2(Z.dir.x,Z.dir.z);P.x=Z.camp.x+Math.sin(t)*6;P.z=Z.camp.z+Math.cos(t)*6;P.y=standH(P.x,P.z);P.face=t+Math.PI;yaw=P.face+Math.PI};
@@ -4339,7 +4339,7 @@ let SEC={};// runtime per-id state lives in P.secrets
  const _rq=renderQuest;renderQuest=function(){_rq();const el=$('quest');if(!el||!P.secrets)return;let h='';
   for(const s of SEC_Q){const st=S(s.id);if(st.st!==1)continue;h+=`<div class="zql"><b style="color:#c8620e">${esc(s.npc.split(',')[0])}</b>${s.type==='deliver'?'Deliver the letter to Old Lettie, far west in Westwold Woods.':st.n>=(s.need||1)?'Done. Return to them.':esc(progressText(s).split('"')[0])}</div>`}
   const f=found();h+=`<div class="zql" style="font-size:12px;color:var(--soft)">Secrets found: ${f} / ${SEC_Q.length}</div>`;el.insertAdjacentHTML('beforeend',h)};
- (window.QLOG=window.QLOG||[]).push(()=>SEC_Q.filter(q=>S(q.id).st===1&&q.type!=='deliver').map(q=>{const st=S(q.id);return{title:q.npc.split(',')[0],sub:'Secret',prog:q.need?`${st.n} / ${q.need}`:'',drop:()=>{st.st=0;st.n=0;st.step=0;if(q.type==='kill')tidyRare(q)}}}));
+ (window.QLOG=window.QLOG||[]).push(()=>SEC_Q.filter(q=>S(q.id).st===1&&q.type!=='deliver').map(q=>{const st=S(q.id);return{title:q.npc.split(',')[0],sub:'Secret',secret:1,prog:q.need?`${st.n} / ${q.need}`:'',done:st.n>=(q.need||1),ret:'them',text:progressText(q),where:'',drop:()=>{st.st=0;st.n=0;st.step=0;if(q.type==='kill')tidyRare(q)}}}));
  // ---- tooltips: flavour line for legendary items ----
  const _it=itemTip;itemTip=function(it){const h=_it(it);return it&&it.flav?h+`<br><i style="color:#c8620e">"${esc(it.flav)}"</i>`:h};
  // ---- neutral: secrets never fight, and are not units, so nothing targets them ----
@@ -4780,10 +4780,11 @@ const saved=hotData.save||loadSave();
 
 // Balance patch (Michael): Warden Resolve gain 5% slower; all player damage (to mobs and to other players) 5% lower.
 {const _grW=gainRes;gainRes=function(n){if(ME.cls==='warden'&&n>0)n*=.95;return _grW(n)}}
+{const _gx15=gainXp;gainXp=function(n){return _gx15(Math.max(1,Math.round(n*.85)))}} // Michael: XP from every source 15% lower
 {const _heW=hitEnemy;hitEnemy=function(u,amt,opts){if(amt>0)amt*=.95;return _heW(u,amt,opts)}}
 
 /* ---- quest log with Abandon (J, or the "Quest log" link under the tracker) ---- */
-{(window.QLOG=window.QLOG||[]).unshift(()=>{const q=P.q,Q=QUESTS[q&&q.i];if(!q||!q.active||!Q)return[];return[{title:Q.title,sub:FACTIONS[ME.fac].campName,prog:`${q.count} / ${Q.need}`,drop:()=>{q.active=false;q.count=0;(window.QHIDE=window.QHIDE||{}).main=1}}]});
+{(window.QLOG=window.QLOG||[]).unshift(()=>{const q=P.q,Q=QUESTS[q&&q.i];if(!q||!q.active||!Q)return[];const gv=GIVERS[ME.fac];return[{title:Q.title,sub:FACTIONS[ME.fac].campName,prog:`${q.count} / ${Q.need} slain`,done:q.count>=Q.need,ret:gv.name+' at '+FACTIONS[ME.fac].campName,text:Q.text,where:Q.where,drop:()=>{q.active=false;q.count=0;(window.QHIDE=window.QHIDE||{}).main=1}}]});
  const st=document.createElement('style');st.textContent=`#qlog{left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,94vw);max-height:min(600px,calc(100% - 40px));overflow:auto}
 #qlog .qr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1.5px dashed #d9cbb0}#qlog .qr small{display:block;color:var(--soft);font-weight:700}
 #qlog .qr button{min-height:40px;padding:4px 10px;border:2px solid var(--ink);border-radius:5px;background:#e8c4b8;font-weight:800}#qlog .qr button.sure{background:#b8322a;color:#fff}
@@ -4799,10 +4800,19 @@ const saved=hotData.save||loadSave();
  {const _og=openGiver;openGiver=function(...a){window.QHIDE={};const r=_og(...a);try{renderQuest()}catch(e){}return r}}
  window.toggleQuestLog=()=>{if(mode!=='game')return;if(el.classList.contains('hide')){draw();el.classList.remove('hide')}else el.classList.add('hide')};
  addEventListener('keydown',e=>{if(e.code==='KeyJ'&&mode==='game'&&!/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||''))toggleQuestLog();if(e.code==='Escape')el.classList.add('hide')});
- const _rqL=renderQuest;renderQuest=function(){_rqL();const q=$('quest');const H=window.QHIDE||{};if(q&&mode==='game'){
-  // an abandoned quest leaves no 'go talk to the giver' nudge behind until you talk to that giver again
-  for(const b of[...q.querySelectorAll('b')]){const t=b.textContent;if((H.main&&t==='New work')||H['sz:'+t]){const box=b.closest('.zql');if(box&&box!==q)box.remove();else{const n=b.nextSibling;b.remove();if(n&&n.nodeType===3)n.remove()}}}}
-  if(q&&mode==='game'&&!q.querySelector('#qlogLink'))q.insertAdjacentHTML('beforeend','<span id="qlogLink">Quest log (J): abandon quests</span>')};
+ // the tracker on the right is rebuilt from accepted quests only: nothing shows until you accept a quest, and a quest leaves it
+ // the moment it is turned in or abandoned. Click a quest to show its full description.
+ const QOPEN=new Set();
+ renderQuest=function(){const q=$('quest');if(!q)return;if(mode!=='game'){q.style.display='none';return}
+  const L=list();if(!L.length){if(q._h!==''){q.innerHTML='';q._h=''}q.style.display='none';return}q.style.display='';
+  const H=L.map((e,i)=>{const k=e.sub+'|'+e.title,open=QOPEN.has(k);return `<div class="qt${open?' open':''}" data-k="${esc(k)}"><b${e.secret?' style="color:#c8620e"':''}>${esc(e.title)}</b>`+
+   `<span class="qp">${e.done?'Done. Return to '+esc(e.ret)+'.':esc(e.prog)}</span>`+(open?`<div class="qd">${esc(e.text||'')}${e.where?`<br><i>Where: ${esc(e.where)}</i>`:''}</div>`:'')+`</div>`}).join('')+
+   '<span id="qlogLink">Quest log (J)</span>';if(q._h!==H){q.innerHTML=H;q._h=H}};
+ {const st2=document.createElement('style');st2.textContent=`#quest{pointer-events:auto}#quest .qt{padding:4px 0;border-top:1px dashed rgba(43,35,32,.25);cursor:pointer}#quest .qt:first-child{border-top:0}#quest .qt b{display:block}#quest .qp{display:block}
+#quest .qt b::after{content:' ▸';color:var(--soft);font-size:11px}#quest .qt.open b::after{content:' ▾'}#quest .qd{margin-top:4px;padding:5px 6px;background:rgba(255,248,230,.7);border-radius:4px;font-size:12px;line-height:1.35}`;document.head.appendChild(st2)}
+ $('quest').addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('.qt');if(!t)return;const k=t.dataset.k;if(QOPEN.has(k))QOPEN.delete(k);else QOPEN.add(k);renderQuest()});
+ // anything that changes quest state refreshes the tracker a moment later too
+ setInterval(()=>{if(mode==='game')try{renderQuest()}catch(e){}},1000);
  $('quest').addEventListener('click',e=>{if(e.target&&e.target.id==='qlogLink')toggleQuestLog()});
  const hb=document.querySelector('#help tbody');if(hb)hb.insertAdjacentHTML('beforeend','<tr><td>J</td><td>Quest log: see every active quest and abandon the ones you don\'t want.</td></tr>');
 }
