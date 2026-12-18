@@ -6064,9 +6064,9 @@ if($('tDl'))$('tDl').addEventListener('click',()=>dlW.classList.toggle('hide'));
  const _heA=hitEnemy;hitEnemy=function(u,amt,opts){opts=opts||{};
   if(isMob(u)&&!u.dead&&amt>0){
    if(!opts.dot){const c=avoidChance((u.level|0)-(P.level|0));if(c>0&&R()<c){const w=R()<.5?'Dodge':'Parry';floatText(u,w,'x');if(R()<.25)log(u.name+' '+(w==='Dodge'?'dodges':'parries')+' your attack.','lg-sys');return}}
-   amt*=.95*.95} // two rounds of +5% armour (v12.1, v12.2)
+   amt*=.95*.95*.85} // armour: +5% (v12.1), +5% (v12.2), +15% (v12.3)
   return _heA(u,amt,opts)};
- const _hpA=hurtPlayer;hurtPlayer=function(amt,src){if(amt>0&&src&&!src.isPlayer&&units.includes(src))amt*=1.05*1.05;return _hpA(amt,src)}; // two rounds of +5% damage
+ const _hpA=hurtPlayer;hurtPlayer=function(amt,src){if(amt>0&&src&&!src.isPlayer&&units.includes(src))amt*=1.05*1.05*1.15;return _hpA(amt,src)}; // damage: +5%, +5%, +15%
  window.MOB_AVOID=avoidChance;
 }
 
