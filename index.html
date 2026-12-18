@@ -82,7 +82,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 .ab.no{filter:grayscale(.8) brightness(.85)}
 .ab.sm{width:44px;height:44px;background:#efe4cc}
 .ab.sm svg{width:26px;height:26px}
-#log{position:absolute;left:12px;bottom:12px;width:330px;max-height:150px;overflow:hidden;font-size:12.5px;font-weight:700;padding:6px 8px;background:rgba(251,246,233,.82)}
+#log{position:absolute;left:12px;bottom:12px;width:380px;height:210px;max-height:34vh;overflow-y:auto;overscroll-behavior:contain;font-size:13.5px;line-height:1.3;font-weight:700;padding:6px 8px;background:rgba(251,246,233,.94);pointer-events:auto;scrollbar-width:thin}
+.lg-cw{color:#0b7f7a}.lg-cw .cnm{color:#075e5a}.lg-cs{color:#2b2320}.lg-cs .cnm{color:#c42e78}.lg-cp{color:#1e8fd0}.lg-cp .cnm{color:#0f6ea6}.ctag{font-size:11.5px;opacity:.85}
 #log div{margin:1px 0}
 .lg-loot{color:#2a64b5}.lg-xp{color:#6b3fa0}.lg-q{color:#a8641a}.lg-bad{color:#b8322a}.lg-sys{color:#4f6f3c}
 #err{position:absolute;left:50%;top:18%;transform:translateX(-50%);font:800 18px Grandstander;color:#b8322a;text-shadow:0 0 4px #fff,0 0 2px #fff;transition:opacity .4s;opacity:0;white-space:nowrap}
@@ -312,6 +313,7 @@ renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
 // graphics quality tier: phones and coarse pointers get fewer instances and a smaller shadow map
 const GQ=isTouch||devicePixelRatio<1?{lvl:'low',grass:1000,motes:24,reeds:120,pebbles:150,pads:40,shadow:1024,lights:0}:{lvl:'high',grass:3000,motes:60,reeds:300,pebbles:320,pads:80,shadow:2048,lights:1};
 const GTIME={value:0};
+const HIQ=GQ.lvl==='high'; // v12: desktop detail tier
 const scene=new T.Scene();
 const PAPER=0xe9dcc6; // horizon haze: matches the bottom of the sky dome so distant land melts into the air
 scene.background=new T.Color(PAPER);scene.fog=new T.Fog(PAPER,70,190);
@@ -356,10 +358,27 @@ const HIT=new T.MeshBasicMaterial({visible:false});
 const geoCache={};
 function facet(g){const n=g.index?g.toNonIndexed():g;n.computeVertexNormals();return n}
 const G=(k,mk)=>geoCache[k]||(geoCache[k]=facet(mk()));
-const box=(w,h,d)=>G('b'+[w,h,d],()=>new T.BoxGeometry(w,h,d));
-const cone=(r,h,s=5)=>G('c'+[r,h,s],()=>new T.ConeGeometry(r,h,s));
-const cyl=(a,b,h,s=6)=>G('y'+[a,b,h,s],()=>new T.CylinderGeometry(a,b,h,s));
-const ico=r=>G('i'+r,()=>new T.IcosahedronGeometry(r,0));
+const GM=(g,mk)=>{if(!g.userData.mk)g.userData.mk=mk;return g}; // v12: remember the recipe so static props can be rebuilt smoother
+const box=(w,h,d)=>GM(G('b'+[w,h,d],()=>new T.BoxGeometry(w,h,d)),['b',w,h,d]);
+// v12 fix: legible way signs. The board hangs off the TOP of its post like a finger post (so the post never cuts
+// through the words), and both faces carry the same upright text, so it reads correctly from either side.
+// (x,y,z) = foot of the post, ry = the way the front face looks, lines = [[text,px,weight],...]
+function inkSignBoard(lines,x,y,z,ry,postH){
+ const c=document.createElement('canvas');c.width=512;c.height=176;const g=c.getContext('2d');g.fillStyle='#efe2c0';g.fillRect(0,0,512,176);
+ g.strokeStyle='#2b2320';g.lineWidth=10;g.strokeRect(6,6,500,164);g.fillStyle='#1f1814';g.textAlign='center';g.textBaseline='middle';
+ const n=lines.length;lines.forEach(([t,px,w],i)=>{g.font=w+' '+px+'px Grandstander, Nunito, sans-serif';g.fillText(t,256,n===1?90:(i===0?66:128),472)});
+ const tex=new T.CanvasTexture(c);tex.anisotropy=4;const mat=new T.MeshBasicMaterial({map:tex,fog:true});
+ const sx=Math.cos(ry),sz=-Math.sin(ry),off=1.58,G0=new T.Group();
+ G0.position.set(x+sx*off,y+postH-.62,z+sz*off);G0.rotation.y=ry;G0.userData.sign=1;
+ const bd=new T.Mesh(new T.BoxGeometry(2.96,1.08,.12),new T.MeshLambertMaterial({color:0x6a4a2a}));G0.add(bd);
+ const fr=new T.Mesh(new T.PlaneGeometry(2.8,.96),mat);fr.position.z=.065;G0.add(fr);
+ const bk=new T.Mesh(new T.PlaneGeometry(2.8,.96),mat);bk.position.z=-.065;bk.rotation.y=Math.PI;G0.add(bk);
+ // bracket that joins the board to the post top, and a little cap
+ const br=new T.Mesh(new T.BoxGeometry(.5,.16,.16),new T.MeshLambertMaterial({color:0x4a3220}));br.position.set(-1.48-.05,.45,0);G0.add(br);
+ scene.add(G0);return G0}
+const cone=(r,h,s=5)=>GM(G('c'+[r,h,s],()=>new T.ConeGeometry(r,h,s)),['c',r,h,s]);
+const cyl=(a,b,h,s=6)=>GM(G('y'+[a,b,h,s],()=>new T.CylinderGeometry(a,b,h,s)),['y',a,b,h,s]);
+const ico=r=>GM(G('i'+r,()=>new T.IcosahedronGeometry(r,0)),['i',r]);
 const oct=r=>G('o'+r,()=>new T.OctahedronGeometry(r,0));
 const tet=r=>G('t'+r,()=>new T.TetrahedronGeometry(r,0));
 function part(geo,col,parent,x=0,y=0,z=0,out=true){
@@ -376,14 +395,14 @@ function pathD(x,z){let d=1e9;for(let i=0;i<PATH.length-1;i++)d=Math.min(d,dSeg(
 /* ---- open world: 3x3 zones of 240 yd, Creasewood Vale in the middle ---- */
 const ZS=240;
 const ZONES=[
- {i:0,j:0,id:'vale',name:'Creasewood Vale',lv:[1,6],bio:'vale'},
- {i:0,j:-1,id:'fens',name:'Inkmarsh Fens',lv:[10,16],bio:'fens'},
- {i:1,j:0,id:'ash',name:'Ashfold Highlands',lv:[20,30],bio:'ash'},
- {i:-1,j:0,id:'west',name:'Westwold Woods',lv:[3,8],bio:'woods'},
- {i:0,j:1,id:'south',name:'Southfold Downs',lv:[5,10],bio:'downs'},
- {i:-1,j:-1,id:'thorn',name:'Thornpage Wilds',lv:[14,22],bio:'thorn'},
+ {i:0,j:0,id:'vale',name:'Creasewood Vale',lv:[5,9],bio:'vale'},
+ {i:0,j:-1,id:'fens',name:'Inkmarsh Fens',lv:[13,18],bio:'fens'},
+ {i:1,j:0,id:'ash',name:'Ashfold Highlands',lv:[22,30],bio:'ash'},
+ {i:-1,j:0,id:'west',name:'Westwold Woods',lv:[7,11],bio:'woods'},
+ {i:0,j:1,id:'south',name:'Southfold Downs',lv:[9,13],bio:'downs'},
+ {i:-1,j:-1,id:'thorn',name:'Thornpage Wilds',lv:[17,23],bio:'thorn'},
  {i:1,j:-1,id:'cinder',name:'Cinderreach',lv:[28,40],bio:'cinder'},
- {i:-1,j:1,id:'moss',name:'Mossgrave Hollows',lv:[8,14],bio:'hollow'},
+ {i:-1,j:1,id:'moss',name:'Mossgrave Hollows',lv:[11,15],bio:'hollow'},
  {i:1,j:1,id:'gild',name:'Gilded Barrens',lv:[38,50],bio:'barren'}];
 /* ---- v9: race starting zones. One walled 240 yd cell per race on the rim of the 3x3 world (no passes);
    a waystone near each race camp links it to its faction's camp in Creasewood Vale. ---- */
@@ -553,9 +572,12 @@ function terrainColor(x,z,h,c,ny=1){
 const valeColor=terrainColor;
 {
  const c=new T.Color(),_v=new T.Vector3(),_tn=new T.Vector3(),tmat=new T.MeshLambertMaterial({vertexColors:true,map:TERR});
- const P3=(i,j)=>[-HALF+i*CELL,HG[j*N+i],-HALF+j*CELL];
+ const P3=(i,j)=>[-HALF+i*CELL,HG[j*N+i],-HALF+j*CELL,i,j];
+ // v12: smooth ground normals from the height grid, blended with each facet's own normal so hills read as rounded paper, not shards
+ const HN=(i,j)=>HG[clamp(j,0,N-1)*N+clamp(i,0,N-1)],SNK=.74,_sn=new T.Vector3(),_fn=new T.Vector3();
+ const smoothN=(i,j)=>_sn.set((HN(i-1,j)-HN(i+1,j))/(2*CELL),1,(HN(i,j-1)-HN(i,j+1))/(2*CELL)).normalize();
  // the world is cut into 60 yd chunks so only the ones near the camera are drawn
- for(let cj=0;cj<SEG/TCHN;cj++)for(let ci=0;ci<SEG/TCHN;ci++){const pos=[],col=[],uv=[];if(!zoneAt(-HALF+(ci+.5)*TCHN*CELL,-HALF+(cj+.5)*TCHN*CELL))continue;
+ for(let cj=0;cj<SEG/TCHN;cj++)for(let ci=0;ci<SEG/TCHN;ci++){const pos=[],col=[],uv=[],nrm=[];if(!zoneAt(-HALF+(ci+.5)*TCHN*CELL,-HALF+(cj+.5)*TCHN*CELL))continue;
  for(let j=cj*TCHN;j<(cj+1)*TCHN;j++)for(let i=ci*TCHN;i<(ci+1)*TCHN;i++){
   const a=P3(i,j),b=P3(i,j+1),d=P3(i+1,j),e=P3(i+1,j+1);
   for(const tri of[[a,b,d],[d,b,e]]){
@@ -563,21 +585,28 @@ const valeColor=terrainColor;
    _v.set(tri[1][0]-tri[0][0],tri[1][1]-tri[0][1],tri[1][2]-tri[0][2]).cross(_tn.set(tri[2][0]-tri[0][0],tri[2][1]-tri[0][1],tri[2][2]-tri[0][2])).normalize();
    terrainColor(cx,cz,ch,c,Math.abs(_v.y));
    if(ch>WL+.12){const j=.955+(Math.sin(cx*12.9898+cz*78.233)*43758.5453%1+1)%1*.08;c.multiplyScalar(j)} // per-facet paper tone, softer so gradients read
-   for(const p of tri){pos.push(...p);col.push(c.r,c.g,c.b);uv.push(p[0]/13,p[2]/13)}
+   _fn.copy(_v);if(_fn.y<0)_fn.negate();
+   for(const p of tri){pos.push(p[0],p[1],p[2]);col.push(c.r,c.g,c.b);uv.push(p[0]/13,p[2]/13);smoothN(p[3],p[4]);_sn.multiplyScalar(SNK).addScaledVector(_fn,1-SNK).normalize();nrm.push(_sn.x,_sn.y,_sn.z)}
   }}
- const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(col,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(col,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('normal',new T.Float32BufferAttribute(nrm,3));
  const m=new T.Mesh(g,tmat);m.receiveShadow=true;m.userData.c=[-HALF+(ci+.5)*TCHN*CELL,-HALF+(cj+.5)*TCHN*CELL];scene.add(m);TCHUNKS.push(m)}
  // water
- const wg=new T.PlaneGeometry(SIZE,SIZE,160,160);wg.rotateX(-Math.PI/2);const wp=wg.attributes.position;for(let i=0;i<wp.count;i++)wp.setY(i,(rand()-.5)*.18);
+ const wg=new T.PlaneGeometry(SIZE,SIZE,HIQ?300:160,HIQ?300:160);wg.rotateX(-Math.PI/2);const wp=wg.attributes.position;for(let i=0;i<wp.count;i++)wp.setY(i,(rand()-.5)*.18);
  // depth tint: shallow water by the banks is pale and clear, the channel is deep blue-green
- {const wc=[],c=new T.Color(),sh=new T.Color(0x8cc7c4),dp=new T.Color(0x1f5a74);for(let i=0;i<wp.count;i++){const d=clamp((WL-groundH(wp.getX(i),wp.getZ(i)))/1.6,0,1);c.copy(sh).lerp(dp,Math.pow(d,.7));wc.push(c.r,c.g,c.b)}wg.setAttribute('color',new T.Float32BufferAttribute(wc,3))}
+ {const wc=[],c=new T.Color(),sh=new T.Color(0x8cc7c4),dp=new T.Color(0x1f5a74);for(let i=0;i<wp.count;i++){const d=clamp((WL-groundH(wp.getX(i),wp.getZ(i)))/1.6,0,1);c.copy(sh).lerp(dp,Math.pow(d,.7));wc.push(c.r,c.g,c.b)}wg.setAttribute('color',new T.Float32BufferAttribute(wc,3));
+  // v12 shore foam: strongest where the bed is just under the surface
+  const fo=[];for(let i=0;i<wp.count;i++){const dd=WL-groundH(wp.getX(i),wp.getZ(i));fo.push(dd<-.6?0:clamp(1-Math.abs(dd-.05)/.55,0,1))}wg.setAttribute('aFoam',new T.Float32BufferAttribute(fo,1))}
  const wm=new T.MeshPhongMaterial({vertexColors:true,map:GRAIN,transparent:true,opacity:.82,specular:0xfff0d0,shininess:70});
  wm.onBeforeCompile=sh=>{sh.uniforms.uTime=GTIME;sh.uniforms.uSky={value:new T.Color(0xcfe2ee)};sh.vertexShader='uniform float uTime;\n'+sh.vertexShader
   .replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nobjectNormal.x+=sin(uTime*1.3+position.x*.41+position.z*.23)*.32;objectNormal.z+=cos(uTime*1.1+position.z*.37)*.32;')
   .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.y+=sin(uTime*1.2+position.x*.35+position.z*.22)*.07+sin(uTime*.8+position.z*.5)*.04;');
   // fresnel: grazing angles reflect the pale sky and turn more opaque, looking straight down shows the tinted water
   sh.fragmentShader='uniform vec3 uSky;\n'+sh.fragmentShader.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );','float fr=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),3.);\noutgoingLight=mix(outgoingLight,uSky,fr*.3);diffuseColor.a=clamp(diffuseColor.a+fr*.12,0.,.95);\ngl_FragColor = vec4( outgoingLight, diffuseColor.a );')};
- wm.customProgramCacheKey=()=>'water1';
+ {const _ob=wm.onBeforeCompile;wm.onBeforeCompile=sh=>{_ob(sh);
+  sh.vertexShader='attribute float aFoam;\nvarying float vFoam;\nvarying vec2 vWp;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFoam=aFoam;vWp=position.xz;');
+  sh.fragmentShader='uniform float uTime;\nvarying float vFoam;\nvarying vec2 vWp;\n'+sh.fragmentShader.replace('#include <dithering_fragment>',
+   'float fw=vFoam*(.55+.45*sin(uTime*1.9+vWp.x*1.7+vWp.y*1.3))*(.7+.3*sin(vWp.x*4.1-uTime*1.3)*sin(vWp.y*3.7+uTime));fw=smoothstep(.25,.75,fw);\ngl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.97,.95,.9),fw*.7);gl_FragColor.a=max(gl_FragColor.a,fw*.85);\n#include <dithering_fragment>')}}
+ wm.customProgramCacheKey=()=>'water2';
  const w=new T.Mesh(facet(wg),wm);w.position.y=WL;w.receiveShadow=true;scene.add(w);
 }
 // sky dome (a group that follows the camera across the open world)
@@ -596,14 +625,39 @@ const SKY=new T.Group();scene.add(SKY);
    pos.push(x0,-20,z0,x1,-20,z1,x0,H[i],z0, x1,-20,z1,x1,H[i+1],z1,x0,H[i],z0);
    const e=1.4,f=1.012;pe.push(x0*f,H[i]-e,z0*f,x1*f,H[i+1]-e,z1*f,x0*f,H[i]+e*.6,z0*f, x1*f,H[i+1]-e,z1*f,x1*f,H[i+1]+e*.6,z1*f,x0*f,H[i]+e*.6,z0*f)}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));SKY.add(new T.Mesh(g,new T.MeshBasicMaterial({color:col,side:T.DoubleSide,fog:false})));
-  const ge=new T.BufferGeometry();ge.setAttribute('position',new T.Float32BufferAttribute(pe,3));SKY.add(new T.Mesh(ge,new T.MeshBasicMaterial({color:0x6f6455,side:T.DoubleSide,fog:false,transparent:true,opacity:.55})))});}
+  const ge=new T.BufferGeometry();ge.setAttribute('position',new T.Float32BufferAttribute(pe,3));SKY.add(new T.Mesh(ge,new T.MeshBasicMaterial({color:0x6f6455,side:T.DoubleSide,fog:false,transparent:true,opacity:.55})))});
+ // v12 paper clouds: cut-out puffs with a cool shadow layer behind, drifting slowly around the horizon (2 draw calls)
+ {const cr=mulberry(77),P1=[],P2=[],circ=(arr,cx,cy,r,ox,oy,oz,yaw)=>{const n=HIQ?14:9,ca=Math.cos(yaw),sa=Math.sin(yaw);for(let k=0;k<n;k++){const a0=k/n*Math.PI*2,a1=(k+1)/n*Math.PI*2;
+   for(const [u,v] of[[cx,cy],[cx+Math.cos(a0)*r,cy+Math.sin(a0)*r],[cx+Math.cos(a1)*r,cy+Math.sin(a1)*r]])arr.push(ox+u*ca,oy+v,oz-u*sa)}};
+  for(let c=0;c<(HIQ?16:10);c++){const yaw=c/(HIQ?16:10)*Math.PI*2+cr()*.3,R=232+cr()*36,ox=Math.sin(yaw)*R,oz=Math.cos(yaw)*R,oy=58+cr()*52,sc=7+cr()*7,ya=yaw+Math.PI/2,nb=4+(cr()*3|0);
+   for(let b=0;b<nb;b++){const cx=(b-(nb-1)/2)*sc*.9+(cr()-.5)*sc*.4,cy=(b%2?.35:0)*sc+cr()*sc*.25,r=sc*(.7+cr()*.45);circ(P1,cx,cy,r,ox,oy,oz,ya);circ(P2,cx+sc*.18,cy-sc*.22,r*1.04,ox*1.004,oy,oz*1.004,ya)}}
+  const mk=(arr,col,op)=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(arr,3));const m=new T.Mesh(g,new T.MeshBasicMaterial({color:col,side:T.DoubleSide,fog:false,transparent:true,opacity:op,depthWrite:false}));m.onBeforeRender=()=>{m.rotation.y=GTIME.value*.0025};SKY.add(m);return m};
+  mk(P2,0xb9c6d6,.55);mk(P1,0xfffaf0,.92)}
+}
 
 /* =================== MERGED PROPS =================== */
 const PR={p:[],n:[],c:[],u:[],w:[]},PO={p:[],n:[],c:[],u:[],w:[]};
 const colliders=[];
 const _v=new T.Vector3(),_c=new T.Color();
-function addTo(a,geo,m4,color,sw){const p=geo.attributes.position,n=geo.attributes.normal,u=geo.attributes.uv;const nm=new T.Matrix3().getNormalMatrix(m4);_c.setHex(color);
- for(let i=0;i<p.count;i++){_v.fromBufferAttribute(p,i).applyMatrix4(m4);a.p.push(_v.x,_v.y,_v.z);if(a.w)a.w.push(sw?Math.max(0,_v.y-sw[1])*sw[0]:0);_v.fromBufferAttribute(n,i).applyMatrix3(nm).normalize();a.n.push(_v.x,_v.y,_v.z);a.c.push(_c.r,_c.g,_c.b);if(u)a.u.push(u.getX(i),u.getY(i));else a.u.push(0,0)}}
+// v12 "less blocky": shading normals are blended toward the smooth normal across gentle edges (crease angle), keeping a hint of
+// the paper facet; hard 90 degree edges (boxes, caps) stay crisp. Static props are also rebuilt with more sides on the desktop tier.
+function softN(g,crease=62,k=.72){const p=g.attributes.position,n=g.attributes.normal;if(!p||!n)return g;const cnt=p.count,grp=new Map();
+ for(let i=0;i<cnt;i++){const kk=Math.round(p.getX(i)*500)+'|'+Math.round(p.getY(i)*500)+'|'+Math.round(p.getZ(i)*500);let a=grp.get(kk);if(!a)grp.set(kk,a=[]);a.push(i)}
+ const cc=Math.cos(crease*Math.PI/180),out=new Float32Array(cnt*3);
+ for(const a of grp.values())for(const i of a){const nx=n.getX(i),ny=n.getY(i),nz=n.getZ(i);let sx=0,sy=0,sz=0;
+  for(const j of a){const mx=n.getX(j),my=n.getY(j),mz=n.getZ(j);if(nx*mx+ny*my+nz*mz>=cc){sx+=mx;sy+=my;sz+=mz}}
+  let l=Math.hypot(sx,sy,sz)||1;const fx=nx*(1-k)+sx/l*k,fy=ny*(1-k)+sy/l*k,fz=nz*(1-k)+sz/l*k;l=Math.hypot(fx,fy,fz)||1;out[i*3]=fx/l;out[i*3+1]=fy/l;out[i*3+2]=fz/l}
+ g.setAttribute('normal',new T.BufferAttribute(out,3));return g}
+const REFG=new WeakMap();
+function refine(geo){let r=REFG.get(geo);if(r)return r;const mk=geo.userData&&geo.userData.mk;let g=null;
+ if(mk&&HIQ){if(mk[0]==='c'&&mk[3]<8)g=facet(new T.ConeGeometry(mk[1],mk[2],mk[3]<=6?9:10));
+  else if(mk[0]==='y'&&mk[4]<8)g=facet(new T.CylinderGeometry(mk[1],mk[2],mk[3],mk[4]<=6?9:10));
+  else if(mk[0]==='i'&&mk[1]>=1.1)g=facet(new T.IcosahedronGeometry(mk[1],1))}
+ if(!g){if(!geo.attributes.normal){REFG.set(geo,geo);return geo}g=geo.clone()}
+ if(!(mk&&mk[0]==='b'))softN(g,mk&&mk[0]==='i'?64:58,mk&&mk[0]==='i'?.7:.75);
+ g.computeBoundingBox();const bb=g.boundingBox;g.userData.yb=[bb.min.y,Math.max(1e-3,bb.max.y-bb.min.y)];REFG.set(geo,g);return g}
+function addTo(a,geo,m4,color,sw){geo=refine(geo);const yb=geo.userData.yb;const p=geo.attributes.position,n=geo.attributes.normal,u=geo.attributes.uv;const nm=new T.Matrix3().getNormalMatrix(m4);_c.setHex(color);
+ for(let i=0;i<p.count;i++){_v.fromBufferAttribute(p,i).applyMatrix4(m4);a.p.push(_v.x,_v.y,_v.z);if(a.w)a.w.push(sw?Math.max(0,_v.y-sw[1])*sw[0]:0);_v.fromBufferAttribute(n,i).applyMatrix3(nm).normalize();a.n.push(_v.x,_v.y,_v.z);if(color&&yb&&yb[1]>.25){const t=clamp((p.getY(i)-yb[0])/(yb[1]*.55),0,1),f=.8+.2*t*t*(3-2*t);a.c.push(_c.r*f,_c.g*f,_c.b*f)}else a.c.push(_c.r,_c.g,_c.b);if(u)a.u.push(u.getX(i),u.getY(i));else a.u.push(0,0)}}
 function prop(geo,color,x,y,z,o={}){const m=new T.Matrix4().compose(new T.Vector3(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(o.rx||0,o.ry||0,o.rz||0)),new T.Vector3(o.sx||o.s||1,o.sy||o.s||1,o.sz||o.s||1));
  const sw=o.sway?[o.sway,o.base]:null;addTo(PR,geo,m,color,sw);if(o.out!==false)addTo(PO,geo,m.clone().multiply(new T.Matrix4().makeScale(1.07,1.07,1.07)),0,sw)}
 function buildMerged(a,mat,shadow){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(a.p,3));g.setAttribute('normal',new T.Float32BufferAttribute(a.n,3));g.setAttribute('color',new T.Float32BufferAttribute(a.c,3));g.setAttribute('uv',new T.Float32BufferAttribute(a.u,2));if(a.w)g.setAttribute('sway',new T.Float32BufferAttribute(a.w,1));
@@ -729,6 +783,16 @@ const flickers=[];
  const cage=new T.Mesh(box(.56,.66,.56),OUT);cage.scale.setScalar(1.05);l.add(cage);flickers.push(l);
  const e=FACTIONS.ember.camp,ye=getH(e.x,e.z);for(let k=0;k<3;k++){const f=new T.Mesh(cone(.55-k*.12,1.3-k*.2,5),GLOW([0xf6a23c,0xe0582a,0xffd36b][k]));f.position.set(e.x+6,ye+.8+k*.15,e.z+3);scene.add(f);flickers.push(f)}}
 
+// v12: a grass tuft of three curved blades (two segments each, bending outward), roots shaded darker than the tips
+function bladeGeo(){const pos=[],col=[];const hi=HIQ;
+ for(let b=0;b<3;b++){const a=b/3*Math.PI*2+.4,ca=Math.cos(a),sa=Math.sin(a),w=.09,lean=.2,h=.55+b*.08;
+  const P=(t,ww)=>{const bend=lean*t*t;return[-ca*ww*(1-t)+sa*bend,h*t,-sa*ww*(1-t)-ca*bend, ca*ww*(1-t)+sa*bend,h*t,sa*ww*(1-t)-ca*bend]};
+  const C=t=>.55+.45*t;
+  if(!hi){pos.push(...P(0,w).slice(0,6),sa*lean,h,-ca*lean);col.push(C(0),C(0),C(0),C(0),C(0),C(0),1,1,1);continue}
+  const b0=P(0,w),b1=P(.5,w*1.1),tip=[sa*lean,h,-ca*lean];
+  pos.push(b0[0],b0[1],b0[2],b0[3],b0[4],b0[5],b1[3],b1[4],b1[5], b0[0],b0[1],b0[2],b1[3],b1[4],b1[5],b1[0],b1[1],b1[2], b1[0],b1[1],b1[2],b1[3],b1[4],b1[5],...tip);
+  for(const t of[0,0,.5,0,.5,.5,.5,.5,1]){const v=C(t);col.push(v,v,v)}}
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(col,3));g.computeVertexNormals();return g}
 /* ---- graphics detail: grass, reeds, pebbles, lily pads, paper boats, drifting motes, camp glow ---- */
 const gfx={boats:[],motes:null,mp:[],lights:[]};
 {
@@ -736,9 +800,8 @@ const gfx={boats:[],motes:null,mp:[],lights:[]};
  const clear=(x,z,pad)=>{for(const k in FACTIONS){const c=FACTIONS[k].camp;if(Math.hypot(x-c.x,z-c.z)<CAMP_R+2)return false}
   if(Math.hypot(x-BOSS.x,z-BOSS.z)<13||Math.hypot(x-DUNGEON.x,z-DUNGEON.z)<6)return false;for(const c of colliders)if(Math.abs(c.x-x)<c.r+pad&&Math.abs(c.z-z)<c.r+pad&&Math.hypot(c.x-x,c.z-z)<c.r+pad)return false;return true};
  // grass tufts: three folded blades
- {const pos=[];for(let b=0;b<3;b++){const a=b/3*Math.PI*2+.4,ca=Math.cos(a),sa=Math.sin(a),w=.09,lean=.18;pos.push(-ca*w,0,-sa*w, ca*w,0,sa*w, sa*lean,.55+b*.08,-ca*lean)}
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.computeVertexNormals();
-  const mat=windPatch(new T.MeshLambertMaterial({side:T.DoubleSide}),true);
+ {const g=bladeGeo();
+  const mat=windPatch(new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}),true);
   const im=new T.InstancedMesh(g,mat,GQ.grass);let n=0;
   for(let i=0;i<GQ.grass*4&&n<GQ.grass;i++){const x=(gr()*2-1)*98,z=(gr()*2-1)*98,h=getH(x,z);if(h<WL+.6||h>7||pathD(x,z)<3||Math.abs(z-riverZ(x))<4||onBridge(x,z)||!clear(x,z,.2))continue;
    const s=.7+gr()*.8;dm.position.set(x,h-.03,z);dm.rotation.set(0,gr()*6.3,0);dm.scale.set(s,s*(.8+gr()*.6),s);dm.updateMatrix();im.setMatrixAt(n,dm.matrix);
@@ -763,9 +826,8 @@ const gfx={boats:[],motes:null,mp:[],lights:[]};
    dm.position.set(x,WL+.07,z);dm.rotation.set(0,gr()*6.3,0);const s=.6+gr()*.8;dm.scale.set(s,1,s);dm.updateMatrix();im.setMatrixAt(n,dm.matrix);col.setHex(gr()<.15?0xe9a3b8:[0x6f9a4a,0x7faa55][gr()*2|0]);im.setColorAt(n,col);n++}
   im.count=n;im.frustumCulled=false;scene.add(im)}
  // near-camera grass: a ring of tufts that wraps around the view in every zone, fading out at its edge (LOD), lighter on phones
- {const pos=[];for(let b=0;b<3;b++){const a=b/3*Math.PI*2+.4,ca=Math.cos(a),sa=Math.sin(a),w=.09,lean=.18;pos.push(-ca*w,0,-sa*w, ca*w,0,sa*w, sa*lean,.55+b*.08,-ca*lean)}
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.computeVertexNormals();
-  const N=GQ.lvl==='low'?450:1400,R=GQ.lvl==='low'?20:26,im=new T.InstancedMesh(g,windPatch(new T.MeshLambertMaterial({side:T.DoubleSide}),true),N),d=[];
+ {const g=bladeGeo();
+  const N=GQ.lvl==='low'?450:1400,R=GQ.lvl==='low'?20:26,im=new T.InstancedMesh(g,windPatch(new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}),true),N),d=[];
   for(let i=0;i<N;i++){d.push({ox:gr()*R*2,oz:gr()*R*2,r:gr()*6.3,s:.65+gr()*.8,sy:.8+gr()*.6,k:gr(),c:gr()*5|0,wx:1e9,wz:1e9,h:0,ok:false});im.setColorAt(i,col.setHex(0x7fae58))}
   im.frustumCulled=false;im.receiveShadow=true;scene.add(im);gfx.near={im,d,R,v:new T.Vector3(),lx:1e9,lz:1e9,
    B:{vale:[.5,0x6f9e4e,0x7fae58,0x8cba62,0x5f8f45,0x9cc46c],fens:[.9,0x6a8a4a,0x7a9a52,0x8aa45e,0x5e7e46,0x96aa66],woods:[.85,0x4f7f3e,0x5e8f48,0x6c9c52,0x47703a,0x76a458],
@@ -813,7 +875,35 @@ function gfxTick(dt,now){const t=now/1000;GTIME.value=t;
 
 /* =================== CHARACTER MODELS =================== */
 const RARC=[0xdad4c4,0x6aa84f,0x3d78c9,0x8a52c4];
-/* ---- hero model helpers (v7: shaped low poly paper figures) ---- */
+/* ---- hero model helpers (v7: shaped low poly paper figures; v12: rounder, bevelled, merged per bone) ---- */
+// rbox: a box with bevelled edges and corners (still faceted like folded paper). k = how much the corners are pulled in.
+const rbox=(w,h,d,k=.3)=>G('rb'+[w,h,d,k],()=>{const g=new T.BoxGeometry(w,h,d,2,2,2),p=g.attributes.position,hx=w/2,hy=h/2,hz=d/2,e=1e-6;
+ for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),ex=Math.abs(Math.abs(x)-hx)<e,ey=Math.abs(Math.abs(y)-hy)<e,ez=Math.abs(Math.abs(z)-hz)<e,n=ex+ey+ez;
+  if(n>=2){const f=1-k*(n-1)*.5;p.setXYZ(i,ex?x*f:x,ey?y*f:y,ez?z*f:z)}}return g});
+const rsph=(r,det=1)=>G('rs'+[r,det],()=>new T.IcosahedronGeometry(r,det));
+// heroMerge: every bone (group) of a rig gets its plain paper parts folded into ONE vertex-coloured mesh plus ONE outline mesh.
+// Moving parts stay separate bones, glowing parts and parts other code touches (torso, flame, gem, lamp, mouth, hit box) stay as they are.
+// This keeps a detailed hero at ~25-35 draw calls instead of ~75.
+const HMATC={};
+function hMat(){const k=GQ.lvl;return HMATC[k]||(HMATC[k]=GQ.lvl==='high'?new T.MeshStandardMaterial({vertexColors:true,map:GRAIN,bumpMap:GRAIN,bumpScale:.012,roughness:.9,metalness:0}):new T.MeshLambertMaterial({vertexColors:true,map:GRAIN}))}
+function hBake(geo,m4,col){const g=geo.index?geo.toNonIndexed():geo.clone();g.applyMatrix4(m4);const n=g.attributes.position.count;
+ if(!g.attributes.uv)g.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(n*2),2));
+ if(!g.attributes.normal)g.computeVertexNormals();
+ if(m4.determinant()<0)for(const k of['position','normal','uv']){const a=g.attributes[k],is=a.itemSize;for(let t=0;t+2<n;t+=3)for(let j=0;j<is;j++){const v1=a.array[(t+1)*is+j];a.array[(t+1)*is+j]=a.array[(t+2)*is+j];a.array[(t+2)*is+j]=v1}}
+ if(col){const c=new Float32Array(n*3);for(let i=0;i<n;i++){c[i*3]=col.r;c[i*3+1]=col.g;c[i*3+2]=col.b}g.setAttribute('color',new T.Float32BufferAttribute(c,3))}
+ return g}
+function hJoin(list,col){let n=0;for(const g of list)n+=g.attributes.position.count;const out=new T.BufferGeometry();
+ for(const [k,is] of[['position',3],['normal',3],['uv',2]].concat(col?[['color',3]]:[])){const a=new Float32Array(n*is);let o=0;for(const g of list){a.set(g.attributes[k].array,o);o+=g.attributes[k].array.length}out.setAttribute(k,new T.BufferAttribute(a,is))}
+ out.computeBoundingSphere();return out}
+function heroMerge(rig){const keep=new Set([rig.hit,rig.torso,rig.flame,rig.gem,rig.lamp,rig.mouth].filter(Boolean)),mats=new Set(Object.values(matCache)),groups=[];
+ rig.g.traverse(o=>{if(!o.isMesh)groups.push(o)});
+ for(const grp of groups){const parts=grp.children.filter(m=>m.isMesh&&!keep.has(m)&&mats.has(m.material)&&m.children.every(c=>c.isMesh&&c.material===OUT&&!c.children.length));
+  if(parts.length<2)continue;const geos=[],og=[];let sh=false;
+  for(const m of parts){m.updateMatrix();geos.push(hBake(m.geometry,m.matrix,m.material.color));sh=sh||m.castShadow;
+   for(const c of m.children){c.updateMatrix();og.push(hBake(m.geometry,new T.Matrix4().multiplyMatrices(m.matrix,c.matrix),null))}grp.remove(m)}
+  const mm=new T.Mesh(hJoin(geos,true),hMat());mm.castShadow=sh;mm.userData.merged=1;grp.add(mm);
+  if(og.length){const om=new T.Mesh(hJoin(og,false),OUT);mm.add(om)}}
+ return rig}
 const HAIRSTYLE={inkfolk:['crop','tail','long'],emberkin:['ruff','ruff','ruff'],stoneborn:['beard','braid','beard'],mossback:['bald','bald','bald']};
 function heroHair(head,raceId,v,col){
  const st=(HAIRSTYLE[raceId]||['crop'])[v%3];
@@ -824,25 +914,36 @@ function heroHair(head,raceId,v,col){
  if(st==='ruff'){for(const sd of[-1,1]){const c=part(cone(.08,.22,4),0xf6f0e2,head,.24*sd,.12,.1,false);c.rotation.z=1.7*sd}return}
  if(st==='beard'){part(box(.4,.08,.42),col,head,0,.52,-.02,false);const b=part(cone(.2,.34,5),col,head,0,-.06,.2);b.rotation.x=Math.PI;return}
  if(st==='braid'){part(box(.4,.08,.42),col,head,0,.52,-.02,false);part(box(.34,.12,.1),col,head,0,.02,.22,false);const t=part(cyl(.05,.07,.45,5),col,head,0,.2,-.28);t.rotation.x=.5}}
-function heroFace(head,skin,o={}){ // brows, nose, mouth, eyes
+function heroFace(head,skin,o={}){ // brows, nose, mouth, eyes with whites, pupils and a glint, cheeks
  const y=o.y??0,z=o.z??.222,ink=0x1b1512;
- for(const sd of[-1,1]){part(box(.08,.06,.03),o.eye??ink,head,.1*sd,.32+y,z,false);const b=part(box(.13,.03,.03),o.brow??shade(skin,.55),head,.1*sd,.39+y,z+.005,false);b.rotation.z=-.14*sd}
- if(o.nose!==false){const n=part(cone(.05,.12,4),shade(skin,.9),head,0,.25+y,z+.03,false);n.rotation.x=-Math.PI/2+.3}
- part(box(.13,.025,.02),o.mouth??0x7a3a32,head,0,.15+y,z-.01,false)}
+ for(const sd of[-1,1]){
+  if(o.eye==null){part(rbox(.115,.09,.03,.5),0xfaf6ea,head,.1*sd,.32+y,z,false);part(rbox(.055,.068,.03,.5),ink,head,.094*sd,.316+y,z+.012,false);part(box(.02,.02,.012),0xffffff,head,.08*sd,.336+y,z+.026,false)}
+  else part(box(.08,.06,.03),o.eye,head,.1*sd,.32+y,z,false);
+  const b=part(rbox(.14,.036,.036,.5),o.brow??shade(skin,.55),head,.1*sd,.4+y,z+.008,false);b.rotation.z=-.14*sd;
+  if(o.cheek!==false)part(rbox(.07,.035,.02,.5),shade(skin,1.1),head,.155*sd,.215+y,z-.008,false)}
+ if(o.nose!==false){const n=part(cone(.05,.12,5),shade(skin,.9),head,0,.25+y,z+.03,false);n.rotation.x=-Math.PI/2+.3}
+ part(rbox(.14,.03,.02,.5),o.mouth??0x7a3a32,head,0,.15+y,z-.004,false);if(o.mouth==null)part(box(.07,.014,.014),shade(skin,.82),head,0,.118+y,z-.008,false)}
 function heroCloak(body,col,trim){const c=new T.Group();c.position.set(0,1.72,-.2);body.add(c);
- for(const sd of[-1,1]){const p=part(box(.34,1.05,.025),col,c,.16*sd,-.52,-.03);p.rotation.y=.22*sd;p.rotation.z=-.04*sd}
- part(box(.66,.08,.06),trim,c,0,0,.0,false);return c}
+ for(const sd of[-1,1]){const p=part(box(.34,.62,.025),col,c,.16*sd,-.31,-.03);p.rotation.y=.22*sd;p.rotation.z=-.04*sd}
+ const lo=new T.Group();lo.position.set(0,-.6,-.04);c.add(lo);
+ for(const sd of[-1,1]){const p=part(box(.35,.5,.025),col,lo,.17*sd,-.25,-.01);p.rotation.y=.24*sd;p.rotation.z=-.05*sd}
+ part(box(.74,.045,.035),trim,lo,0,-.49,-.01,false);
+ part(rbox(.66,.09,.07,.4),trim,c,0,0,0,false);for(const sd of[-1,1])part(rsph(.05,0),trim,c,.26*sd,-.02,.05,false);c.userData.lo=lo;return c}
+// staffs and lantern-staffs sit in the closed fist, just in front of the forearm and tipped slightly forward,
+// so the pole is held in the hand instead of running up through the arm (v12 fix)
+function heroGrip(rig){const sg=new T.Group();sg.position.set(.01,.02,.07);sg.rotation.x=.24;sg.rotation.z=-.04;rig.handR.add(sg);
+ part(cyl(.075,.075,.13,8),0x5a3a22,sg,0,0,0,false);return sg}
 function heroWeapon(rig,W,wc,F,body){
  if(W==='sword'){const w=new T.Group();w.rotation.x=1.2;rig.handR.add(w);
-  part(box(.07,.92,.16),wc??0xdfe3e8,w,0,.62,0);const tip=part(cone(.08,.2,4),wc??0xdfe3e8,w,0,1.17,0,false);tip.scale.z=.5;tip.rotation.y=Math.PI/4;
-  part(box(.36,.07,.1),0x8a6a3a,w,0,.14,0);part(cyl(.035,.035,.2,5),0x4a3020,w,0,.02,0,false);part(oct(.05),0xc9a14a,w,0,-.1,0,false);
+  part(rbox(.07,.92,.16,.25),wc??0xdfe3e8,w,0,.62,0);part(box(.02,.66,.05),shade(wc??0xdfe3e8,.78),w,0,.6,0,false);const tip=part(cone(.08,.2,4),wc??0xdfe3e8,w,0,1.17,0,false);tip.scale.z=.5;tip.rotation.y=Math.PI/4;
+  part(rbox(.36,.07,.1,.4),0x8a6a3a,w,0,.14,0);for(const e of[-1,1])part(oct(.045),0xc9a14a,w,.19*e,.14,0,false);part(cyl(.035,.035,.2,6),0x4a3020,w,0,.02,0,false);for(let k=0;k<3;k++)part(cyl(.042,.042,.025,6),0x2b2018,w,0,-.05+k*.06,0,false);part(oct(.05),0xc9a14a,w,0,-.1,0,false);
   const sh=new T.Group();sh.position.set(-.1,.02,.08);rig.handL.add(sh);const s=part(cyl(.32,.24,.07,6),F.hex,sh,0,0,0);s.rotation.z=Math.PI/2;s.scale.set(1,1,1.25);
   const rim=part(cyl(.34,.26,.04,6),F.trim,sh,.01,0,0,false);rim.rotation.z=Math.PI/2;rim.scale.set(1,1,1.25);const bo=part(cone(.09,.1,6),F.trim,sh,-.06,0,0,false);bo.rotation.z=Math.PI/2}
  else if(W==='daggers'){for(const h of[rig.handL,rig.handR]){const w=new T.Group();w.rotation.x=Math.PI/2;h.add(w);part(box(.05,.42,.1),wc??0x3a3a55,w,0,.34,0);const t=part(cone(.06,.14,4),wc??0x3a3a55,w,0,.62,0,false);t.scale.z=.5;part(box(.2,.05,.08),0x8a2a3a,w,0,.11,0,false);part(cyl(.03,.03,.14,5),0x2b2320,w,0,.02,0,false)}}
- else if(W==='staff'){part(cyl(.035,.05,1.9,6),0x8a6a3a,rig.handR,0,.25,0);for(let i=0;i<3;i++){const p=part(cone(.04,.24,4),0x6a4a2a,rig.handR,Math.sin(i*2.1)*.09,1.2,Math.cos(i*2.1)*.09,false);p.rotation.x=Math.cos(i*2.1)*.5;p.rotation.z=-Math.sin(i*2.1)*.5}
-  rig.gem=part(oct(.14),wc??0xbfe6f5,rig.handR,0,1.33,0);part(cyl(.06,.06,.08,6),0xc9a14a,rig.handR,0,1.12,0,false)}
- else if(W==='lantern'){part(cyl(.035,.05,1.9,6),0x6a4a2a,rig.handR,0,.25,0);part(box(.42,.05,.05),0x6a4a2a,rig.handR,.15,1.18,0,false);part(cyl(.01,.01,.16,3),0x2b2320,rig.handR,.32,1.1,0,false);
-  const l=new T.Mesh(box(.2,.26,.2),GLOW(0xffd36b));l.position.set(.32,.92,0);rig.handR.add(l);const o=new T.Mesh(box(.2,.26,.2),OUT);o.scale.setScalar(1.15);l.add(o);
+ else if(W==='staff'){const sg=heroGrip(rig);part(cyl(.035,.05,1.9,7),0x8a6a3a,sg,0,.25,0);for(const yy of[.0,.55])part(cyl(.05,.05,.07,7),0x5a3a22,sg,0,yy,0,false);for(let i=0;i<3;i++){const p=part(cone(.04,.24,4),0x6a4a2a,sg,Math.sin(i*2.1)*.09,1.2,Math.cos(i*2.1)*.09,false);p.rotation.x=Math.cos(i*2.1)*.5;p.rotation.z=-Math.sin(i*2.1)*.5}
+  rig.gem=part(oct(.14),wc??0xbfe6f5,sg,0,1.33,0);part(cyl(.06,.06,.08,6),0xc9a14a,sg,0,1.12,0,false)}
+ else if(W==='lantern'){const sg=heroGrip(rig);part(cyl(.035,.05,1.9,6),0x6a4a2a,sg,0,.25,0);part(box(.42,.05,.05),0x6a4a2a,sg,.15,1.18,0,false);part(cyl(.01,.01,.16,3),0x2b2320,sg,.32,1.1,0,false);
+  const l=new T.Mesh(box(.2,.26,.2),GLOW(0xffd36b));l.position.set(.32,.92,0);sg.add(l);const o=new T.Mesh(box(.2,.26,.2),OUT);o.scale.setScalar(1.15);l.add(o);
   const cap=part(cone(.17,.12,4),0x6a4a2a,l,0,.19,0,false);cap.rotation.y=Math.PI/4;rig.flame=rig.flame||l;rig.lamp=l}
  else if(W==='bow'){const b=new T.Mesh(G('bow',()=>new T.TorusGeometry(.62,.04,4,9,Math.PI)),M(wc??0x8a5a2b));b.rotation.y=Math.PI/2;b.rotation.z=Math.PI/2;b.position.set(0,0,.05);b.castShadow=true;rig.handL.add(b);
   part(box(.01,1.22,.01),0xf4ecd8,rig.handL,0,0,-.0,false);part(box(.06,.18,.08),0x4a3020,rig.handL,0,0,.04,false);
@@ -863,41 +964,42 @@ function buildHero(raceId,clsId,skinIdx,gear,facKey){
  // legs: hip pivot, knee pivot
  part(box(.56,.2,.32),pants,body,0,1.0,0,false);
  for(const sd of[-1,1]){const leg=new T.Group();leg.position.set(.15*sd,.98,0);body.add(leg);
-  part(cyl(.14,.11,.5,6),pants,leg,0,-.25,0);
-  const knee=new T.Group();knee.position.set(0,-.5,0);leg.add(knee);part(cyl(.11,.085,.44,6),pants,knee,0,-.22,0);
-  part(cyl(.1,.12,.16,6),boots,knee,0,-.36,0,false);part(box(.2,.12,.34),boots,knee,0,-.46,.06);
+  part(cyl(.14,.11,.5,8),pants,leg,0,-.25,0);part(rsph(.1),pants,leg,0,-.5,0,false);
+  const knee=new T.Group();knee.position.set(0,-.5,0);leg.add(knee);part(cyl(.11,.085,.44,8),pants,knee,0,-.22,0);
+  part(cyl(.1,.12,.16,8),boots,knee,0,-.36,0,false);part(cyl(.125,.125,.05,8),shade(boots,1.18),knee,0,-.28,0,false);part(rbox(.21,.13,.35,.45),boots,knee,0,-.46,.06);part(rbox(.23,.045,.37,.4),shade(boots,.55),knee,0,-.525,.06,false);
   if(A==='Plate')part(box(.16,.12,.1),shade(cloth,.9),knee,0,.0,.1,false);
   rig[sd<0?'legL':'legR']=leg;rig[sd<0?'kneeL':'kneeR']=knee}
  // torso: tapered chest + waist
- const torso=part(cyl(.36,.27,.52,6),cloth,body,0,1.5,0);torso.scale.z=.62;torso.rotation.y=Math.PI/6;rig.torso=torso;torso.userData.s=[torso.scale.x,torso.scale.z];
- part(cyl(.27,.3,.24,6),shade(cloth,.88),body,0,1.13,0,false).scale.z=.66;
+ const torso=part(cyl(.36,.27,.52,8),cloth,body,0,1.5,0);torso.scale.z=.62;torso.rotation.y=Math.PI/8;rig.torso=torso;torso.userData.s=[torso.scale.x,torso.scale.z];
+ part(cyl(.27,.3,.24,8),shade(cloth,.88),body,0,1.13,0,false).scale.z=.66;part(cyl(.16,.21,.09,8),shade(cloth,.78),body,0,1.77,0,false).scale.z=.8;
  // armour silhouettes
- if(A==='Cloth'){const rb=part(cyl(.3,.46,.62,8),cloth,body,0,.72,0);rb.scale.z=.8;part(box(.12,.5,.05),C.acc,body,0,.86,.27,false)}
- else if(A==='Mail'){const h=part(cyl(.31,.38,.3,8),0x8f949a,body,0,.9,0);h.scale.z=.72}
- else if(A==='Leather'){const h=part(cyl(.3,.34,.18,8),shade(cloth,.8),body,0,.96,0,false);h.scale.z=.72;const st=part(box(.07,.7,.03),0x5a3a22,body,0,1.45,.2,false);st.rotation.z=.62}
- else if(A==='Plate'){for(const sd of[-1,1]){const t=part(box(.2,.28,.05),shade(cloth,.92),body,.15*sd,.88,.17);t.rotation.x=-.12}}
+ if(A==='Cloth'){const rb=part(cyl(.3,.46,.62,10),cloth,body,0,.72,0);rb.scale.z=.8;part(box(.12,.5,.05),C.acc,body,0,.86,.27,false);const hm=part(cyl(.465,.475,.05,10),C.acc,body,0,.43,0,false);hm.scale.z=.8;for(const sd of[-1,1])part(rbox(.05,.2,.03,.5),C.acc,body,.08*sd,.8,.33,false)}
+ else if(A==='Mail'){const h=part(cyl(.31,.38,.3,8),0x8f949a,body,0,.9,0);h.scale.z=.72;for(let k=0;k<2;k++){const b=part(cyl(.33+k*.03,.35+k*.03,.03,8),0xb4b8bc,body,0,.98-k*.14,0,false);b.scale.z=.72}}
+ else if(A==='Leather'){const h=part(cyl(.3,.34,.18,8),shade(cloth,.8),body,0,.96,0,false);h.scale.z=.72;const st=part(box(.07,.7,.03),0x5a3a22,body,0,1.45,.2,false);st.rotation.z=.62;part(rbox(.06,.06,.02,.5),0xc9a14a,body,.07,1.5,.215,false);for(let k=0;k<3;k++)part(rbox(.07,.04,.03,.4),0x6a4a2a,body,-.02+k*.08,1.28+k*.12,.2,false)}
+ else if(A==='Plate'){for(const sd of[-1,1]){const t=part(rbox(.2,.28,.05,.35),shade(cloth,.92),body,.15*sd,.88,.17);t.rotation.x=-.12;part(oct(.022),0xd8d0b8,body,.15*sd,.98,.2,false)}const bp=part(rbox(.46,.34,.1,.5),shade(cloth,1.06),body,0,1.56,.16);bp.rotation.x=-.06;part(box(.03,.3,.03),shade(cloth,.85),body,0,1.56,.215,false)}
  if(raceId==='hollowmask'&&A!=='Cloth'){const rb=part(cyl(.3,.44,.6,8),skin,body,0,.72,0);rb.scale.z=.8}
- part(box(.6,.08,.4),C.acc,body,0,1.03,0,false);part(box(.1,.1,.05),F.trim,body,0,1.03,.21,false); // belt + buckle
+ part(rbox(.6,.085,.41,.3),C.acc,body,0,1.03,0,false);part(rbox(.11,.1,.05,.4),F.trim,body,0,1.03,.21,false);part(box(.05,.05,.02),shade(F.trim,.7),body,0,1.03,.235,false);part(rbox(.12,.13,.07,.45),0x6a4a2a,body,.25,.97,.15,false); // belt, buckle, pouch
  part(box(.28,.34,.04),F.hex,body,0,1.48,.2,false); // faction tabard
  part(oct(.06),F.trim,body,0,1.52,.225,false);
  if(A==='Plate')part(box(.26,.36,.04),F.hex,body,0,.82,.2,false);
  // shoulders
  const shC=gc('shoulders')??(A==='Plate'?shade(cloth,1.08):A==='Mail'?0x8f949a:null);
- if(shC!=null)for(const sd of[-1,1]){const p=part(cyl(.13,.2,.14,6),shC,body,.42*sd,1.76,0);p.rotation.z=-.35*sd;if(gc('shoulders')&&A!=='Cloth')part(cone(.05,.14,4),shade(shC,1.15),body,.47*sd,1.86,0,false)}
+ if(shC!=null)for(const sd of[-1,1]){const p=part(rsph(.2),shC,body,.42*sd,1.74,0);p.scale.set(1,.62,1.05);p.rotation.z=-.35*sd;const rm=part(cyl(.2,.21,.04,8),shade(shC,.8),body,.44*sd,1.69,0,false);rm.rotation.z=-.35*sd;if(gc('shoulders')&&A!=='Cloth')part(cone(.05,.14,4),shade(shC,1.15),body,.47*sd,1.86,0,false)}
  // neck + head
- part(cyl(.09,.1,.14,5),skin,body,0,1.8,0,false);
+ part(cyl(.09,.1,.14,7),skin,body,0,1.8,0,false);
  const head=new T.Group();head.position.set(0,1.85,0);body.add(head);rig.head=head;
  const hasHelm=!!(gear&&gear.head);
- if(raceId==='waxborn'){part(cyl(.25,.27,.56,7),skin,head,0,.28,0);heroFace(head,skin,{z:.25,nose:false,brow:shade(skin,.7)});part(cyl(.02,.02,.16,3),0x2b2320,head,0,.64,0,false);const fl=new T.Mesh(cone(.09,.28,5),GLOW(0xf6a23c));fl.position.set(0,.84,0);head.add(fl);rig.flame=fl;
+ if(raceId==='waxborn'){part(cyl(.25,.27,.56,10),skin,head,0,.28,0);heroFace(head,skin,{z:.25,nose:false,brow:shade(skin,.7)});part(cyl(.02,.02,.16,3),0x2b2320,head,0,.64,0,false);const fl=new T.Mesh(cone(.09,.28,5),GLOW(0xf6a23c));fl.position.set(0,.84,0);head.add(fl);rig.flame=fl;
   for(let i=0;i<4;i++)part(box(.07,.16,.07),skin,head,Math.sin(i*1.7)*.25,.5-i%2*.12,Math.cos(i*1.7)*.25,false)}
- else if(raceId==='reedling'){part(box(.62,.34,.54),skin,head,0,.2,.04);part(box(.54,.1,.46),shade(skin,.85),head,0,.03,.06,false);for(const sd of[-1,1]){part(ico(.12),0xfaf6ea,head,.2*sd,.42,.12);part(box(.06,.08,.04),0x1b1512,head,.2*sd,.44,.24,false)}part(box(.44,.03,.03),0x3a2a22,head,0,.1,.31,false);
+ else if(raceId==='reedling'){part(rbox(.62,.34,.54,.5),skin,head,0,.2,.04);part(rbox(.54,.1,.46,.4),shade(skin,.85),head,0,.03,.06,false);for(const sd of[-1,1]){part(rsph(.12),0xfaf6ea,head,.2*sd,.42,.12);part(rbox(.06,.08,.04,.5),0x1b1512,head,.2*sd,.44,.24,false);part(box(.02,.02,.01),0xffffff,head,.185*sd,.47,.262,false)}part(box(.44,.03,.03),0x3a2a22,head,0,.1,.31,false);
   for(let i=0;i<3;i++)part(box(.6,.025,.02),r.hair,head,0,.12+i*.08,.315,false)}
- else if(raceId==='skeinling'){part(box(.44,.44,.42),skin,head,0,.26,0);heroFace(head,skin,{z:.212,nose:false,mouth:skin,y:.02});const bk=part(cone(.09,.3,4),0xf2a23c,head,0,.24,.34);bk.rotation.x=Math.PI/2;
+ else if(raceId==='skeinling'){part(rbox(.46,.44,.43,.45),skin,head,0,.26,0);heroFace(head,skin,{z:.212,nose:false,mouth:skin,y:.02});const bk=part(cone(.09,.3,4),0xf2a23c,head,0,.24,.34);bk.rotation.x=Math.PI/2;
   if(!hasHelm)for(let i=0;i<3;i++){const c=part(cone(.055,.32,4),r.hair,head,0,.54,-.07*i+.07);c.rotation.x=-.4-i*.25}}
- else if(raceId==='hollowmask'){part(box(.52,.58,.5),skin,head,0,.29,-.03);const hd=part(cone(.34,.32,4),skin,head,0,.66,-.05);hd.rotation.y=Math.PI/4;part(box(.38,.46,.05),0xf6f0e2,head,0,.28,.24);for(const sd of[-1,1]){const e=new T.Mesh(box(.09,.045,.03),GLOW(0x7fe3f0));e.position.set(.1*sd,.35,.27);head.add(e)}part(box(.14,.035,.03),0x2b2320,head,0,.16,.27,false)}
+ else if(raceId==='hollowmask'){part(rbox(.52,.58,.5,.4),skin,head,0,.29,-.03);const hd=part(cone(.34,.32,4),skin,head,0,.66,-.05);hd.rotation.y=Math.PI/4;part(rbox(.38,.46,.05,.5),0xf6f0e2,head,0,.28,.24);for(const sd of[-1,1]){const e=new T.Mesh(box(.09,.045,.03),GLOW(0x7fe3f0));e.position.set(.1*sd,.35,.27);head.add(e)}part(box(.14,.035,.03),0x2b2320,head,0,.16,.27,false)}
  else{
-  part(box(.44,.42,.42),skin,head,0,.32,0);part(box(.36,.14,.36),skin,head,0,.12,.02);
-  if(raceId==='emberkin'){heroFace(head,skin,{nose:false,mouth:0x2b2320});part(box(.22,.15,.2),0xf6f0e2,head,0,.16,.29);part(box(.07,.06,.05),0x1b1512,head,0,.22,.39,false);
+  part(rbox(.46,.44,.43,.45),skin,head,0,.32,0);part(rbox(.38,.16,.37,.5),skin,head,0,.13,.02);
+  if(raceId==='inkfolk'||raceId==='stoneborn')for(const sd of[-1,1]){part(rbox(.06,.14,.1,.5),shade(skin,.94),head,.24*sd,.3,0,false);part(rbox(.03,.07,.05,.5),shade(skin,.75),head,.262*sd,.3,0,false)}
+  if(raceId==='emberkin'){heroFace(head,skin,{nose:false,mouth:0x2b2320});part(rbox(.22,.15,.2,.5),0xf6f0e2,head,0,.16,.29);part(box(.07,.06,.05),0x1b1512,head,0,.22,.39,false);
    for(const sd of[-1,1]){const e=part(cone(.12,.34,4),skin,head,.16*sd,.66,0);e.rotation.z=-.15*sd;part(cone(.06,.18,4),0xf6f0e2,head,.16*sd,.62,.04,false).rotation.z=-.15*sd}}
   else if(raceId==='mossback'){heroFace(head,skin,{nose:false,brow:shade(skin,.6)});const bk=part(cone(.08,.14,4),0x6a5a3a,head,0,.22,.25,false);bk.rotation.x=Math.PI/2+.4}
   else if(raceId==='stoneborn'){heroFace(head,skin,{brow:shade(skin,.5)});part(box(.46,.08,.08),shade(skin,.7),head,0,.42,.2,false);part(box(.04,.26,.02),GLOW(0xf6a23c),head,.12,.28,.222,false)}
@@ -909,24 +1011,25 @@ function buildHero(raceId,clsId,skinIdx,gear,facKey){
   else if(A==='Plate'||A==='Mail'){part(box(.5,.3,.48),hc,head,0,.5,0);part(box(.06,.22,.05),hc,head,0,.32,.25,false);part(box(.06,.24,.36),shade(hc,1.15),head,0,.7,-.02)}
   else{part(cyl(.27,.29,.16,7),hc,head,0,.54,0);part(box(.4,.04,.16),shade(hc,.85),head,0,.47,.22,false)}}
  // body extras
- if(raceId==='mossback'){const sh=part(ico(.58),0x6b5a3a,body,0,1.42,-.3);sh.scale.set(1.1,1.15,.6);part(box(.5,.1,.3),0x6f9a3a,body,0,1.9,-.38,false)}
- if(raceId==='emberkin'){const t=part(cone(.17,.9,5),skin,body,0,1.0,-.5);t.rotation.x=-Math.PI/2-.5;const tip=new T.Mesh(cone(.11,.3,5),GLOW(0xf6a23c));tip.position.set(0,1.37,-.88);tip.rotation.x=-Math.PI/2-.5;body.add(tip);rig.tail=t}
+ if(raceId==='mossback'){const sh=part(rsph(.58),0x6b5a3a,body,0,1.42,-.3);sh.scale.set(1.1,1.15,.6);for(const [x,y] of[[0,1.42],[-.28,1.25],[.28,1.25],[-.2,1.68],[.2,1.68]])part(rbox(.2,.2,.06,.5),0x87744a,body,x,y,-.63+Math.abs(x)*.25,false);part(box(.5,.1,.3),0x6f9a3a,body,0,1.9,-.38,false)}
+ if(raceId==='emberkin'){const t=part(cone(.17,.9,7),skin,body,0,1.0,-.5);t.rotation.x=-Math.PI/2-.5;const tip=new T.Mesh(cone(.11,.3,5),GLOW(0xf6a23c));tip.position.set(0,1.37,-.88);tip.rotation.x=-Math.PI/2-.5;body.add(tip);rig.tail=t}
  if(raceId==='stoneborn'){for(const p of[[.16,1.55],[-.12,1.32],[.04,1.66]]){const sm=new T.Mesh(box(.04,.26,.02),GLOW(0xf6a23c));sm.position.set(p[0],p[1],.23);sm.rotation.z=p[0]*2;body.add(sm)}}
  // cloak (folded paper sheet) for some classes
  const cloakC={warden:F.hex,lantern:0xf4ecd8,windcaller:0x4f6a3a,totem:0x6a4a2a}[clsId];
  if(cloakC!=null&&raceId!=='mossback')rig.cloak=heroCloak(body,cloakC,F.trim);
  // arms: shoulder pivot, elbow pivot, hand
  for(const sd of[-1,1]){const arm=new T.Group();arm.position.set(.42*sd,1.72,0);body.add(arm);
-  part(cyl(.1,.085,.42,6),cloth,arm,0,-.2,0);
-  const el=new T.Group();el.position.set(0,-.41,0);arm.add(el);
-  if(A==='Cloth')part(cyl(.085,.14,.36,6),cloth,el,0,-.18,0);else part(cyl(.085,.07,.36,6),A==='Plate'?shade(cloth,1.05):cloth,el,0,-.18,0);
-  if(A==='Plate'||A==='Mail'||gloves!=null)part(cyl(.09,.1,.1,6),handC,el,0,-.33,0,false);
-  part(box(.12,.16,.1),handC,el,0,-.44,0);part(box(.04,.08,.05),handC,el,.06*-sd,-.4,.05,false);
+  part(cyl(.1,.085,.42,8),cloth,arm,0,-.2,0);
+  const el=new T.Group();el.position.set(0,-.41,0);arm.add(el);part(rsph(.088),A==='Plate'?shade(cloth,1.05):cloth,el,0,0,0,false);
+  if(A==='Cloth')part(cyl(.085,.14,.36,8),cloth,el,0,-.18,0);else part(cyl(.085,.07,.36,8),A==='Plate'?shade(cloth,1.05):cloth,el,0,-.18,0);
+  if(A==='Plate'||A==='Mail'||gloves!=null)part(cyl(.09,.105,.1,8),handC,el,0,-.33,0,false);
+  part(rbox(.12,.13,.1,.45),handC,el,0,-.42,0);part(rbox(.115,.07,.085,.5),shade(handC,.92),el,0,-.515,.01,false);part(rbox(.045,.085,.055,.5),handC,el,.065*-sd,-.41,.05,false);
   const hand=new T.Group();hand.position.set(0,-.46,.02);el.add(hand);
   rig[sd<0?'armL':'armR']=arm;rig[sd<0?'elbowL':'elbowR']=el;rig[sd<0?'handL':'handR']=hand}
  heroWeapon(rig,C.weapon,gear&&gear.weapon?RARC[gear.weapon.rar]:null,F,body);
+ if(!robe){const tb=new T.Group();tb.position.set(0,.99,.2);body.add(tb);part(box(.24,.34,.03),F.hex,tb,0,-.17,0,false);part(box(.25,.04,.035),F.trim,tb,0,-.33,0,false);part(oct(.04),F.trim,tb,0,-.12,.02,false);rig.tab=tb}
  const hb=new T.Mesh(box(1.2,2.4,1.2),HIT);hb.position.y=1.1;g.add(hb);rig.hit=hb;
- return rig}
+ return heroMerge(rig)}
 
 // two-segment leg: hip pivot -> upper part -> knee pivot -> lower part -> paw/hoof
 function legJ(parent,x,y,z,o){const hip=new T.Group();hip.position.set(x,y,z);parent.add(hip);
@@ -1005,12 +1108,91 @@ function spawnUnit(o){
  u.plateN=u.plate.firstChild;u.plateB=u.plate.lastChild.firstChild;
  units.push(u);return u}
 function mobAt(kind,x,z,level){const D=MOBS[kind];return spawnUnit(Object.assign({kind,level,rig:D.build(),x,z,name:D.name},D))}
+/* ---- v12: creature polish. Every mob rig is post-processed when it spawns: boxes get chamfered (rounded) edges, cones and
+   cylinders get more sides, ball parts get rounder; eyes get pupils and a shine; static sub-parts under each joint are merged
+   into one vertex-coloured mesh (plus one merged outline), which cuts draw calls so the extra detail is affordable.
+   Each spawn also gets its own look: size within +-12%, a palette variant (normal / elder / pale / tinted) and sometimes a
+   small accessory (tufts, moss, armour scrap, markings). Kinds also carry a role tag (brute, fast, spitter, caster, support). */
+const MOBFX={on:true,stats:{merged:0,meshes:0}};
+{const LOW=()=>GQ.lvl==='low';
+ const rev=new Map();let revN=0;const keyOf=g=>{let k=rev.get(g);if(k!==undefined)return k;const ks=Object.keys(geoCache);if(ks.length!==revN){rev.clear();for(const kk of ks)rev.set(geoCache[kk],kk);revN=ks.length;k=rev.get(g)}return k||null};
+ const smooth={},smoothed=new WeakSet();
+ function rbox(w,h,d){const big=Math.max(w,h,d)>.5,n=big?3:2;const g=new T.BoxGeometry(w,h,d,n,n,n);const r=Math.min(w,h,d)*(big?.3:.26),p=g.attributes.position;
+  const hx=w/2-r,hy=h/2-r,hz=d/2-r;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i);const ix=clamp(x,-hx,hx),iy=clamp(y,-hy,hy),iz=clamp(z,-hz,hz);
+   const dx=x-ix,dy=y-iy,dz=z-iz,l=Math.hypot(dx,dy,dz);if(l>1e-6)p.setXYZ(i,ix+dx/l*r,iy+dy/l*r,iz+dz/l*r)}const o=facet(g);smoothed.add(o);return o}
+ function smoothGeo(g){if(smoothed.has(g))return g;const k=keyOf(g);if(!k)return g;if(smooth[k])return smooth[k];let o=g;const v=k.slice(1).split(',').map(Number);
+  if(k[0]==='b'&&v.length===3){if(Math.max(...v)>=.1&&Math.min(...v)>=.025)o=rbox(v[0],v[1],v[2])}
+  else if(k[0]==='c'&&v.length===3){if(v[2]<7&&v[0]>.05)o=facet(new T.ConeGeometry(v[0],v[1],v[2]<=4?6:8))}
+  else if(k[0]==='y'&&v.length===4){if(v[3]<8)o=facet(new T.CylinderGeometry(v[0],v[1],v[2],v[3]<=5?7:9))}
+  else if(k[0]==='i'&&v.length===1&&!LOW()){if(v[0]>.06)o=facet(new T.IcosahedronGeometry(v[0],1))}
+  smoothed.add(o);smooth[k]=o;return o}
+ const isPaper=m=>m&&m.isMaterial&&matCache[m.color.getHex()]===m,isGlow=m=>m&&m.isMaterial&&glowCache[m.color.getHex()]===m;
+ let VCM=null,VGL=null;const vcm=()=>VCM||(VCM=GQ.lvl==='high'?new T.MeshStandardMaterial({vertexColors:true,map:GRAIN,bumpMap:GRAIN,bumpScale:.012,roughness:.9,metalness:0}):new T.MeshLambertMaterial({vertexColors:true,map:GRAIN}));
+ const vgl=()=>VGL||(VGL=new T.MeshBasicMaterial({vertexColors:true}));
+ const _nm=new T.Matrix3(),_v=new T.Vector3(),_mm=new T.Matrix4();
+ // merge a list of [geometry, matrix, color] into one non-indexed geometry with position/normal/uv/color
+ function mergeList(L,withNormals){let n=0;for(const e of L){if(e[0].index)e[0]=e[0].toNonIndexed();n+=e[0].attributes.position.count}
+  const P=new Float32Array(n*3),N=withNormals?new Float32Array(n*3):null,U=new Float32Array(n*2),C=new Float32Array(n*3);let o=0;
+  for(const [g,m,c] of L){const p=g.attributes.position,nn=g.attributes.normal,uv=g.attributes.uv;if(N)_nm.getNormalMatrix(m);const e=m.elements;
+   for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),j=(o+i)*3;
+    P[j]=e[0]*x+e[4]*y+e[8]*z+e[12];P[j+1]=e[1]*x+e[5]*y+e[9]*z+e[13];P[j+2]=e[2]*x+e[6]*y+e[10]*z+e[14];
+    if(N){if(nn){_v.set(nn.getX(i),nn.getY(i),nn.getZ(i)).applyMatrix3(_nm).normalize();N[j]=_v.x;N[j+1]=_v.y;N[j+2]=_v.z}else{N[j+1]=1}}
+    if(uv){U[(o+i)*2]=uv.getX(i);U[(o+i)*2+1]=uv.getY(i)}C[j]=c.r;C[j+1]=c.g;C[j+2]=c.b}o+=p.count}
+  const G2=new T.BufferGeometry();G2.setAttribute('position',new T.BufferAttribute(P,3));if(N)G2.setAttribute('normal',new T.BufferAttribute(N,3));G2.setAttribute('uv',new T.BufferAttribute(U,2));G2.setAttribute('color',new T.BufferAttribute(C,3));
+  G2.computeBoundingSphere();return G2}
+ function refsOf(rig){const S=new Set();const add=v=>{if(!v)return;if(v.isObject3D){S.add(v);if(v.userData)for(const k in v.userData){const w=v.userData[k];if(w&&w.isObject3D)S.add(w)}}};
+  for(const k in rig){const v=rig[k];if(Array.isArray(v))v.forEach(add);else add(v)}return S}
+ // pupils + shine on small box eyes (mobs look along +z)
+ function eyes(rig){const L=[];rig.g.traverse(m=>{if(m.isMesh&&isGlow(m.material)&&keyOf(m.geometry)&&keyOf(m.geometry)[0]==='b'){const v=keyOf(m.geometry).slice(1).split(',').map(Number);if(Math.max(...v)<.16&&v[2]<=.08)L.push([m,v])}});
+  for(const [m,v] of L){const pu=new T.Mesh(box(+(v[0]*.5).toFixed(3),+(v[1]*.62).toFixed(3),.02),M(0x1b1512));pu.position.set(m.position.x,m.position.y-v[1]*.05,m.position.z+v[2]/2+.008);pu.castShadow=false;m.parent.add(pu);
+   const sh=new T.Mesh(box(+(v[0]*.18).toFixed(3),+(v[1]*.2).toFixed(3),.02),GLOW(0xffffff));sh.position.set(m.position.x+v[0]*.14,m.position.y+v[1]*.16,m.position.z+v[2]/2+.016);m.parent.add(sh)}}
+ // accessory before merging: tufts, moss, scrap or markings on the back
+ function accessory(rig,u,rng){if(rig.hover||rig.blob||rig.segs||rig.fly)return;const host=rig.trunk||rig.body;if(!host)return;const roll=rng();if(roll>.55)return;
+  rig.g.updateMatrixWorld(true);const bb=new T.Box3().setFromObject(host);if(!isFinite(bb.max.y))return;const top=new T.Vector3((bb.min.x+bb.max.x)/2,bb.max.y,(bb.min.z+bb.max.z)/2);host.worldToLocal(top);
+  const sz=Math.max(.15,Math.min(bb.max.x-bb.min.x,bb.max.z-bb.min.z)*.18)/((host.getWorldScale(_v),_v.x)||1);let base=0x3a3028;host.traverse(m=>{if(m.isMesh&&isPaper(m.material)&&base===0x3a3028)base=m.material.color.getHex()});
+  const dk=shadeHex(base,.62),lt=shadeHex(base,1.3);
+  if(roll<.18){for(let i=0;i<3;i++){const c=part(cone(+(sz*.35).toFixed(2),+(sz*1.2).toFixed(2),5),dk,host,top.x+(i-1)*sz*.5,top.y+sz*.3,top.z+(i-1)*sz*.4,false);c.rotation.x=-.5}}
+  else if(roll<.32){for(let i=0;i<2;i++){const m=part(ico(+(sz*.55).toFixed(2)),[0x5e8f4a,0x6c9c52][i],host,top.x+(i-.5)*sz*.8,top.y-sz*.05,top.z+(i-.5)*sz,false);m.scale.set(1.2,.4,1)}}
+  else if(roll<.44){const b=part(box(+(sz*1.6).toFixed(2),+(sz*.18).toFixed(2),+(sz*1.3).toFixed(2)),0x8a8478,host,top.x,top.y+sz*.02,top.z,true);b.rotation.z=(rng()-.5)*.3;part(box(+(sz*.2).toFixed(2),+(sz*.22).toFixed(2),+(sz*.2).toFixed(2)),0xc8b060,host,top.x,top.y+sz*.12,top.z,false)}
+  else{for(let i=0;i<3;i++){const s=part(ico(+(sz*.3).toFixed(2)),lt,host,top.x+(i%2?1:-1)*sz*.4,top.y-sz*.08,top.z+(i-1)*sz*.7,false);s.scale.set(1,.25,1)}}}
+ function shadeHex(c,k){const f=v=>clamp(Math.round(v*k),0,255);return f((c>>16)&255)<<16|f((c>>8)&255)<<8|f(c&255)}
+ // merge the static paper (and glow) children of every node
+ function mergeRig(rig){const refs=refsOf(rig);const nodes=[];rig.g.traverse(o=>{if(o.children&&o.children.length)nodes.push(o)});let made=0;
+  for(const node of nodes){const pap=[],glo=[],out=[];
+   for(const m of node.children){if(!m.isMesh||refs.has(m)||m===rig.hit||!m.visible)continue;if(m.children.some(c=>!(c.isMesh&&c.material===OUT)))continue;
+    if(isPaper(m.material))pap.push(m);else if(isGlow(m.material))glo.push(m)}
+   const doList=(list,mat,isP)=>{if(!list.length)return;const L=[],O=[];let shadow=false;
+    for(const m of list){m.updateMatrix();L.push([m.geometry,m.matrix.clone(),m.material.color]);if(m.castShadow)shadow=true;for(const c of m.children){c.updateMatrix();O.push([c.geometry,_mm.multiplyMatrices(m.matrix,c.matrix).clone(),m.material.color])}}
+    const mm=new T.Mesh(mergeList(L,true),mat);mm.castShadow=shadow&&isP;mm.userData.vc=1;node.add(mm);
+    if(O.length){const om=new T.Mesh(mergeList(O,false),OUT);mm.add(om)}
+    for(const m of list)node.remove(m);made+=list.length};
+   doList(pap,vcm(),true);doList(glo,vgl(),false)}
+  // referenced paper meshes keep their own transform but switch to vertex colours so the per-spawn tint reaches them too
+  for(const m of refs){if(m.isMesh&&isPaper(m.material)&&m!==rig.hit){const L=[[m.geometry,new T.Matrix4(),m.material.color]];m.geometry=mergeList(L,true);m.material=vcm();m.userData.vc=1}}
+  MOBFX.stats.merged+=made;return made}
+ function tint(rig,h,s,l){const seen=new Set();rig.g.traverse(m=>{if(!m.isMesh||!m.userData.vc||seen.has(m.geometry))return;seen.add(m.geometry);const C=m.geometry.attributes.color;if(!C)return;
+  const c=new T.Color(),hsl={};for(let i=0;i<C.count;i++){c.setRGB(C.getX(i),C.getY(i),C.getZ(i));c.getHSL(hsl);c.setHSL((hsl.h+h+1)%1,clamp(hsl.s*(1+s),0,1),clamp(hsl.l*(1+l),0,1));C.setXYZ(i,c.r,c.g,c.b)}C.needsUpdate=true})}
+ MOBFX.enhance=function(rig,u){if(!rig||!rig.g||rig._fx)return;rig._fx=1;const rng=mulberry((Math.abs(Math.round((u.x||0)*13.7+(u.z||0)*7.3))+(u.level||1)*31)|0);
+  try{rig.g.traverse(m=>{if(m.isMesh&&m!==rig.hit&&m.material!==HIT)m.geometry=smoothGeo(m.geometry)});
+   eyes(rig);if(!u.boss&&!u.npc)accessory(rig,u,rng);
+   mergeRig(rig);
+   if(!u.boss){const r=rng();const v=u.elite?[(rng()-.5)*.03,0,(rng()-.5)*.06]:r<.2?[(rng()-.5)*.03,-.1,-.16]:r<.35?[(rng()-.5)*.03,-.12,.14]:r<.5?[(rng()-.5)*.09,.08,0]:[(rng()-.5)*.04,(rng()-.5)*.1,(rng()-.5)*.1];tint(rig,...v);
+    if(!u.elite){const k=.88+rng()*.24;rig.g.scale.multiplyScalar(k);u.vScale=k}}}catch(e){console.warn('mobfx',e)}}
+ // role tags: explicit on a kind, otherwise inferred from how it fights
+ MOBFX.role=d=>d.role||(d.spit?(d.caster?'caster':'spitter'):d.human&&/foldmage|lantern|totem/.test(String(d.cls||''))?'caster':(d.speed>=7.6||(d.atk&&d.atk<=1.3))?'fast':'brute');
+ const _su=spawnUnit;spawnUnit=function(o){if(o&&o.rig&&!o.npc&&!o.human&&!o.isPlayer&&!o.rig.lean&&MOBFX.on)MOBFX.enhance(o.rig,o);const u=_su(o);if(u&&!u.npc&&!u.role)u.role=MOBFX.role(u);return u};
+ // smoother creature motion: movement and attack inputs are eased per rig, with a little body roll while running
+ const _ab=animBeast;animBeast=function(rig,mv,phase,atk){const now=performance.now(),dt=Math.min(.1,rig._at?(now-rig._at)/1000:.016);rig._at=now;
+  rig._mv=rig._mv==null?mv:rig._mv+(mv-rig._mv)*Math.min(1,dt*7);const a0=rig._atk||0;rig._atk=atk>a0?a0+(atk-a0)*Math.min(1,dt*18):atk;
+  const m=rig._mv,a=rig._atk*rig._atk*(3-2*rig._atk);_ab(rig,m,phase,a);
+  if(rig.body&&rig.gait&&!rig._deadRoll){rig.body.rotation.z=Math.sin(phase)*.035*m}}
+}
 {
  rand=mulberry(99);
- let n=0;for(let i=0;i<200&&n<11;i++){const x=(rand()*2-1)*48,z=riverZ(x)+(rand()<.5?-1:1)*(10+rand()*18);if(inWater(x,z)||onBridge(x,z)||pathD(x,z)<5)continue;if(units.some(u=>Math.hypot(u.x-x,u.z-z)<7))continue;mobAt('wolf',x,z,1+(n%3));n++}
- n=0;for(let i=0;i<200&&n<9;i++){const x=SCRAP.x+(rand()-.5)*30,z=SCRAP.z+(rand()-.5)*26;if(inWater(x,z)||Math.max(Math.abs(x),Math.abs(z))>92)continue;if(units.some(u=>Math.hypot(u.x-x,u.z-z)<6))continue;mobAt('beetle',x,z,3+(n%3));n++}
- n=0;for(let i=0;i<200&&n<5;i++){const x=-70+(rand()-.5)*22,z=-8+(rand()-.5)*30;if(inWater(x,z))continue;if(units.some(u=>Math.hypot(u.x-x,u.z-z)<6))continue;mobAt('beetle',x,z,2+(n%2));n++}
- mobAt('bear',BOSS.x,BOSS.z,6);
+ let n=0;for(let i=0;i<200&&n<11;i++){const x=(rand()*2-1)*48,z=riverZ(x)+(rand()<.5?-1:1)*(10+rand()*18);if(inWater(x,z)||onBridge(x,z)||pathD(x,z)<5)continue;if(units.some(u=>Math.hypot(u.x-x,u.z-z)<7))continue;mobAt('wolf',x,z,5+(n%3));n++}
+ n=0;for(let i=0;i<200&&n<9;i++){const x=SCRAP.x+(rand()-.5)*30,z=SCRAP.z+(rand()-.5)*26;if(inWater(x,z)||Math.max(Math.abs(x),Math.abs(z))>92)continue;if(units.some(u=>Math.hypot(u.x-x,u.z-z)<6))continue;mobAt('beetle',x,z,6+(n%3));n++}
+ n=0;for(let i=0;i<200&&n<5;i++){const x=-70+(rand()-.5)*22,z=-8+(rand()-.5)*30;if(inWater(x,z))continue;if(units.some(u=>Math.hypot(u.x-x,u.z-z)<6))continue;mobAt('beetle',x,z,5+(n%2));n++}
+ mobAt('bear',BOSS.x,BOSS.z,9);
 }
 // NPCs: quest giver + guards for each faction
 function markTex(ch,bg){const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');x.fillStyle='#2b2320';x.beginPath();x.arc(64,64,60,0,7);x.fill();x.fillStyle=bg;x.beginPath();x.arc(64,64,52,0,7);x.fill();x.fillStyle='#2b2320';x.font='900 88px Grandstander, Nunito, sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(ch,64,70);const t=new T.CanvasTexture(c);return new T.SpriteMaterial({map:t,depthTest:false,fog:false})}
@@ -1052,12 +1234,7 @@ function rebuildPlayer(){
 let kite=null;
 
 /* =================== TALENTS =================== */
-// 3 trees per class: tank, healer, dps (Michael's rule). Node effects per role are shared; tree and capstone names are per class.
-// k: mod key, v: amount per rank (fraction), m: max ranks. Capstones set a flag.
-const TROLE={
- tank:{label:'Tank',nodes:[['Thick Stock','hp',.04,3,'+4% max health per rank'],['Layered Card','dr',.02,3,'Take 2% less damage per rank'],['Quick Refold','cdr',.05,2,'Ability cooldowns 5% shorter per rank'],['Papier-mache','leech',.02,2,'Heal for 2% of the damage you deal per rank'],['Lacquer Coat','dr',.03,2,'Take 3% less damage per rank'],['Heavy Stock','hp',.05,2,'+5% max health per rank']],cap:['capTank','Take 15% less damage, and heal 2% of your max health each time you are hit']},
- healer:{label:'Healer',nodes:[['Bright Wick','heal',.06,3,'Your heals are 6% stronger per rank'],['Deep Well','regen',.06,3,'Resource refills 6% faster per rank'],['Sap Draw','leech',.03,2,'Heal for 3% of the damage you deal per rank'],['Soft Fibre','hp',.03,2,'+3% max health per rank'],['Warm Hands','heal',.08,2,'Your heals are 8% stronger per rank'],['Steady Folding','cdr',.05,2,'Ability cooldowns 5% shorter per rank']],cap:['capHeal','Every heal also restores another 50% of its amount over 6 seconds, and you heal for 10% of the damage you deal']},
- dps:{label:'Damage',nodes:[['Sharp Edge','dmg',.03,3,'+3% damage per rank'],['Keen Crease','crit',.02,3,'+2% critical hit chance per rank'],['Second Breath','regen',.05,2,'Resource refills 5% faster per rank'],['Fast Folds','cdr',.05,2,'Ability cooldowns 5% shorter per rank'],['Cutting Line','dmg',.04,2,'+4% damage per rank'],['Fine Point','crit',.03,2,'+3% critical hit chance per rank']],cap:['capDps','+15% damage, and each critical hit refunds 8 of your resource']}};
+// 3 trees per class: tank, healer, dps (Michael's rule). v12: every class and spec has its own nodes (CT below).
 // [tree name, capstone name, new?] per role, tank/healer/dps. new = not in the class design doc yet.
 const TNAMES={
  warden:[['Bastion','Living Rampart'],['Oathbound','Unbroken Vow',1],['Vanguard','Crimson Origami']],
@@ -1066,19 +1243,121 @@ const TNAMES={
  lantern:[['Beacon','Lighthouse'],['Mending','Everflame'],['Blaze','Sunburst']],
  windcaller:[['Skirmisher','Eye of the Storm'],['Kitebond','Healing Updraft',1],['Gale','Perfect Wind']],
  totem:[['Stonebark','Heartwood Wall'],['Grove','Ancient Grove'],['Thunderhide','Storm Carving']]};
-const ROLES=['tank','healer','dps'];
-function trees(cls){return ROLES.map((role,ti)=>{const [name,cap,nw]=TNAMES[cls][ti],RL=TROLE[role];
- const nodes=RL.nodes.map((n,ni)=>({id:cls+'.'+ti+'.'+ni,name:n[0],k:n[1],v:n[2],m:n[3],desc:n[4],tier:(ni>>1)+1}));
- nodes.push({id:cls+'.'+ti+'.6',name:cap,k:RL.cap[0],v:1,m:1,desc:RL.cap[1],tier:4,cap:1});return{role,label:RL.label,name,nw,nodes}})}
+// v12: class-specific trees. Each tree: 6 nodes (2 per tier, tiers 1-3) and a tier-4 capstone.
+// node: [id, name, max ranks, exact effect, spec]. spec: k/v = stat per rank (hp, dr, dmg, heal, crit, regen, leech);
+// ab = named ability with cd (cooldown cut), dm (damage), cr (crit chance), rg (resource on use), hl (heal fraction on use),
+// st (stun/root seconds), ct (cast seconds faster), bt+bk (buff seconds). Other effects are read by id in the TALENT EFFECTS block.
+// Shapefolder trees carry a form: their nodes only count while you are in that form.
+const CT={
+ warden:{t:[
+  [['thick','Thick Stock',3,'+4% max health per rank',{k:'hp',v:.04}],['longfold','Long Fold',2,'Shield Fold lasts 1 second longer per rank',{ab:'Shield Fold',bt:1,bk:'shield'}],
+   ['rebuke','Rebuke',2,'While Shield Fold is up, each hit you take builds 3 more Resolve per rank'],['stance','Steady Stance',2,'Stand Firm cooldown 15% shorter per rank',{ab:'Stand Firm',cd:.15}],
+   ['layer','Layered Card',2,'Take 3% less damage per rank',{k:'dr',v:.03}],['rushstun','Shoulder Check',2,'Paper Rush stuns for 0.5 seconds longer per rank',{ab:'Paper Rush',st:.5}],
+   ['rampart','Living Rampart',1,'Take 8% less damage. Shield Fold also absorbs damage equal to 10% of your max health, and while Shield Fold or Stand Firm is up you heal 2% of your max health each time you are hit',{k:'dr',v:.08}]],
+  [['oath','Oath of Mending',3,'Heal for 2% of the damage you deal per rank',{k:'leech',v:.02}],['vowstrike','Vow Strike',2,'Crease Strike heals you for 1% of your max health per rank',{ab:'Crease Strike',hl:.01}],
+   ['pledge','Pledge',2,'Your heals are 6% stronger per rank',{k:'heal',v:.06}],['rally','Rally',2,'Wardline heals you for 2% of your max health for each enemy it hits (up to 5), per rank'],
+   ['resolve','Firm Resolve',2,'+4% max health per rank',{k:'hp',v:.04}],['secondwind','Second Wind',2,'Stand Firm also heals you for 10% of your max health per rank',{ab:'Stand Firm',hl:.1}],
+   ['vow','Unbroken Vow',1,'Heal for 5% more of the damage you deal. Once every 90 seconds, a hit that leaves you under 20% health heals you for 25% of your max health',{k:'leech',v:.05}]],
+  [['edge','Sharp Edge',3,'+3% damage per rank',{k:'dmg',v:.03}],['heavycrease','Heavy Crease',2,'Crease Strike deals 10% more damage per rank',{ab:'Crease Strike',dm:.1}],
+   ['momentum','Momentum',2,'Paper Rush cooldown 15% shorter per rank',{ab:'Paper Rush',cd:.15}],['widesweep','Wide Sweep',2,'Wardline refunds 5 Resolve per rank',{ab:'Wardline',rg:5}],
+   ['keen','Keen Crease',2,'+2% critical hit chance per rank',{k:'crit',v:.02}],['cleave','Cleaving Fold',2,'Wardline deals 12% more damage per rank',{ab:'Wardline',dm:.12}],
+   ['crimson','Crimson Origami',1,'+8% damage, and each critical hit builds 8 Resolve',{k:'dmg',v:.08,capDps:1}]]]},
+ inkblade:{t:[
+  [['slip','Slippery',3,'Take 2% less damage per rank',{k:'dr',v:.02}],['longblind','Thick Ink',2,'Splash Blind dazes for 1 second longer per rank',{ab:'Splash Blind',st:1}],
+   ['cloak','Ink Cloak',2,'+4% max health per rank',{k:'hp',v:.04}],['quickstep','Quick Step',2,'Blotstep cooldown 15% shorter per rank',{ab:'Blotstep',cd:.15}],
+   ['afterimg','Afterimage',2,'After Blotstep, take 10% less damage per rank for 4 seconds'],['smoke','Smoke and Mirrors',2,'Each hit you take has a 4% chance per rank to miss you completely'],
+   ['illusion','Grand Illusion',1,'Take 6% less damage. Erase cooldown 40% shorter, and after Erase you take 30% less damage for 6 seconds',{k:'dr',v:.06,ab:'Erase',cd:.4}]],
+  [['inkdraw','Ink Draw',3,'Heal for 2% of the damage you deal per rank',{k:'leech',v:.02}],['wetink','Wet Ink',2,'Quill Stab heals you for 1% of your max health per rank',{ab:'Quill Stab',hl:.01}],
+   ['fibre','Soft Fibre',2,'+3% max health per rank',{k:'hp',v:.03}],['blotmend','Blot Mend',2,'Smudge heals you for 1.5% of your max health for each Blot spent, per rank'],
+   ['well','Deep Well',2,'Ink refills 8% faster per rank',{k:'regen',v:.08}],['shroud','Ink Shroud',2,'Erase also heals you for 15% of your max health per rank',{ab:'Erase',hl:.15}],
+   ['wetmend','Wet Ink Mending',1,'Heal for 6% more of the damage you deal, and Smudge also heals 2% of your max health for each Blot spent over 6 seconds',{k:'leech',v:.06}]],
+  [['nib','Sharp Nib',3,'+3% damage per rank',{k:'dmg',v:.03}],['quickblots','Quick Blots',2,'Quill Stab has a 15% chance per rank to add a second Blot'],
+   ['keenpt','Keen Point',2,'+2% critical hit chance per rank',{k:'crit',v:.02}],['deepsmudge','Deep Smudge',2,'Smudge has 10% more critical hit chance per rank',{ab:'Smudge',cr:.1}],
+   ['inkflow','Ink Flow',2,'Ink refills 6% faster per rank',{k:'regen',v:.06}],['ambush','Ambush',2,'Blotstep makes your next Quill Stab or Smudge within 6 seconds deal 20% more damage per rank'],
+   ['blank','Blank Page',1,'+8% damage, and a Smudge that spends 5 Blots refunds 25 Ink',{k:'dmg',v:.08}]]]},
+ foldmage:{t:[
+  [['heavy','Heavy Paper',3,'+4% max health per rank',{k:'hp',v:.04}],['thickward','Thick Ward',2,'Origami Ward absorbs an extra 5% of your max health per rank'],
+   ['layer','Layered Card',2,'Take 2% less damage per rank',{k:'dr',v:.02}],['quickward','Quick Ward',2,'Origami Ward cooldown 15% shorter per rank',{ab:'Origami Ward',cd:.15}],
+   ['papercut','Paper Cuts',2,'When Origami Ward absorbs a hit, the attacker takes 25% of the absorbed amount per rank'],['crumplecd','Tight Crumple',2,'Crumple cooldown 20% shorter per rank',{ab:'Crumple',cd:.2}],
+   ['golem','Paper Golem',1,'Take 8% less damage, and take another 20% less damage while Origami Ward is up',{k:'dr',v:.08}]],
+  [['crane','Paper Crane',3,'Paper Dart heals you for 1% of your max health per rank',{ab:'Paper Dart',hl:.01}],['calm','Calm Folding',2,'Mana refills 6% faster per rank',{k:'regen',v:.06}],
+   ['mendward','Mending Ward',2,'Origami Ward also heals you for 6% of your max health per rank',{ab:'Origami Ward',hl:.06}],['hands','Gentle Hands',2,'Your heals are 8% stronger per rank',{k:'heal',v:.08}],
+   ['flight','Crane Flight',2,'Flutter heals you for 5% of your max health per rank',{ab:'Flutter',hl:.05}],['fibre','Soft Fibre',2,'+3% max health per rank',{k:'hp',v:.03}],
+   ['cranes','Thousand Cranes',1,'Your heals are 10% stronger, and Unfold heals you for 4% of your max health for each Fold spent',{k:'heal',v:.1}]],
+  [['kindling','Kindling',3,'+3% damage per rank',{k:'dmg',v:.03}],['cinderdart','Cinder Dart',2,'Paper Dart sets the target burning for 15% of its hit per rank over 4 seconds'],
+   ['fastfold','Fast Folds',2,'Paper Dart has a 15% chance per rank to add a second Fold'],['sharp','Sharp Crease',2,'+2% critical hit chance per rank',{k:'crit',v:.02}],
+   ['deepfold','Deep Fold',2,'Unfold adds another 4% damage for each Fold spent, per rank'],['spark','Spark Mana',2,'Mana refills 6% faster per rank',{k:'regen',v:.06}],
+   ['phoenix','Phoenix Fold',1,'+8% damage, and an Unfolded spell also sets the target ablaze for 30% of its hit over 4 seconds',{k:'dmg',v:.08}]]]},
+ lantern:{t:[
+  [['wax','Thick Wax',3,'+4% max health per rank',{k:'hp',v:.04}],['brightshield','Bright Shield',2,'Radiant Burst makes you take 10% less damage per rank for 5 seconds'],
+   ['glass','Layered Glass',2,'Take 2% less damage per rank',{k:'dr',v:.02}],['steadyflame','Steady Flame',2,'Cleansing Flame cooldown 20% shorter per rank',{ab:'Cleansing Flame',cd:.2}],
+   ['glowguard','Glow Guard',2,'Each hit you take fills 3 Glow per rank'],['halo','Searing Halo',2,'Enemies that hit you within 6 yards are burned for 3 + 15% of your power per rank (at most once a second)'],
+   ['lighthouse','Lighthouse',1,'Take 10% less damage, and while you have 50 or more Glow each hit you take heals you for 1% of your max health',{k:'dr',v:.1}]],
+  [['wick','Bright Wick',3,'Your heals are 5% stronger per rank',{k:'heal',v:.05}],['linger','Lingering Glow',2,'Kindle Light and Radiant Burst leave a glow that heals another 10% of the heal per rank over 6 seconds'],
+   ['well','Deep Well',2,'Mana refills 6% faster per rank',{k:'regen',v:.06}],['longglow','Long Glow',2,'Warm Glow lasts 3 seconds longer per rank, healing more in total',{ab:'Warm Glow',bt:3,bk:'hot'}],
+   ['quickkindle','Quick Kindle',2,'Kindle Light casts 0.15 seconds faster per rank',{ab:'Kindle Light',ct:.15}],['glowwell','Glow Well',2,'Your heals fill 4 more Glow per rank'],
+   ['everflame','Everflame',1,'Your heals are 8% stronger, and Kindle Light costs no mana while Warm Glow is on you',{k:'heal',v:.08}]],
+  [['hotflame','Hot Flame',3,'+3% damage per rank',{k:'dmg',v:.03}],['searing','Searing Light',2,'Sear deals 10% more damage per rank',{ab:'Sear',dm:.1}],
+   ['burnlight','Burning Light',2,'Sear burns the target for 15% of its hit per rank over 4 seconds'],['quicksear','Quick Sear',2,'Sear casts 0.1 seconds faster per rank',{ab:'Sear',ct:.1}],
+   ['flare','Flare',2,'+2% critical hit chance per rank',{k:'crit',v:.02}],['bigburst','Big Burst',2,'Radiant Burst deals 15% more damage per rank',{ab:'Radiant Burst',dm:.15}],
+   ['sunburst','Sunburst',1,'+8% damage, and Sear fills 6 more Glow',{k:'dmg',v:.08}]]]},
+ windcaller:{t:[
+  [['string','Tough String',3,'+4% max health per rank',{k:'hp',v:.04}],['longline','Long Line',2,'Tangle Line roots for 0.5 seconds longer per rank',{ab:'Tangle Line',st:.5}],
+   ['windwall','Wind Wall',2,'Take 2% less damage per rank',{k:'dr',v:.02}],['quickdraft','Quick Updraft',2,'Updraft cooldown 15% shorter per rank',{ab:'Updraft',cd:.15}],
+   ['tailwind','Tailwind',2,'After Updraft, take 10% less damage per rank for 4 seconds'],['gustguard','Gust Guard',2,'Each hit you take has a 4% chance per rank to miss you completely'],
+   ['eye','Eye of the Storm',1,'Take 8% less damage, and Tangle Line also roots every other enemy within 6 yards of the target',{k:'dr',v:.08}]],
+  [['mendwind','Mending Wind',3,'Heal for 2% of the damage you deal per rank',{k:'leech',v:.02}],['softland','Soft Landing',2,'Updraft heals you for 6% of your max health per rank',{ab:'Updraft',hl:.06}],
+   ['breath','Steady Breath',2,'Breath refills 6% faster per rank',{k:'regen',v:.06}],['kitemend','Kite Mender',2,'Each gust from your kite heals you for 1% of your max health per rank'],
+   ['fibre','Soft Fibre',2,'+3% max health per rank',{k:'hp',v:.03}],['markedlife','Marked Life',2,'Hitting a Marked enemy heals you for 3% of the damage dealt per rank'],
+   ['healdraft','Healing Updraft',1,'Your heals are 10% stronger, and Updraft also heals 12% of your max health over 6 seconds',{k:'heal',v:.1}]],
+  [['fletch','Sharp Fletching',3,'+3% damage per rank',{k:'dmg',v:.03}],['chain','Chain Gust',2,'Gust Arrow has a 20% chance per rank to chain to another enemy within 8 yards for 60% of its damage'],
+   ['steadyaim','Steady Aim',2,'Piercing Shot casts 0.25 seconds faster per rank',{ab:'Piercing Shot',ct:.25}],['keeneye','Keen Eye',2,'+2% critical hit chance per rank',{k:'crit',v:.02}],
+   ['windmark','Wind Mark',2,'Marked enemies take another 5% more damage from you per rank'],['quickdraw','Quick Draw',2,'Piercing Shot cooldown 15% shorter per rank',{ab:'Piercing Shot',cd:.15}],
+   ['perfect','Perfect Wind',1,'+8% damage, and Piercing Shot passes on to the nearest enemy within 8 yards of the target for 50% of its damage',{k:'dmg',v:.08}]]]},
+ totem:{t:[
+  [['bark','Bark Skin',3,'+4% max health per rank',{k:'hp',v:.04}],['stonechisel','Stone Chisel',2,'Chisel Strike makes you take 3% less damage per rank for 5 seconds'],
+   ['hardwood','Hardwood',2,'Take 2% less damage per rank',{k:'dr',v:.02}],['deeproots','Deep Roots',2,'Root Totem slows enemies 10% more per rank'],
+   ['barkguard','Barkguard',2,'While you stand within 10 yards of one of your totems, take 4% less damage per rank'],['quickcarve','Quick Carving',2,'Root Totem cooldown 20% shorter per rank',{ab:'Root Totem',cd:.2}],
+   ['heartwood','Heartwood Wall',1,'Take 8% less damage. Root Totem lasts 5 seconds longer and heals you 1% of your max health each second while you stand within 10 yards of it',{k:'dr',v:.08}]],
+  [['greensap','Green Sap',3,'Your heals are 5% stronger per rank',{k:'heal',v:.05}],['lastsap','Lasting Sapling',2,'Sapling Totem lasts 3 seconds longer per rank'],
+   ['well','Deep Well',2,'Sap refills 6% faster per rank',{k:'regen',v:.06}],['pulse','Grove Pulse',2,'Sapling Totem heals you another 1% of your max health each second per rank'],
+   ['focus','Mender\'s Focus',2,'Spirit Mend casts 0.2 seconds faster per rank',{ab:'Spirit Mend',ct:.2}],['fibre','Soft Fibre',2,'+3% max health per rank',{k:'hp',v:.03}],
+   ['ancient','Ancient Grove',1,'Your heals are 8% stronger, and Spirit Mend also heals 12% of your max health over 6 seconds',{k:'heal',v:.08}]],
+  [['stormedge','Storm Edge',3,'+3% damage per rank',{k:'dmg',v:.03}],['charged','Charged Splinters',2,'Splinter Bolt deals 10% more damage per rank',{ab:'Splinter Bolt',dm:.1}],
+   ['keenaxe','Keen Axe',2,'+2% critical hit chance per rank',{k:'crit',v:.02}],['thunderchisel','Thunder Chisel',2,'Chisel Strike has a 15% chance per rank to strike again with lightning for 50% of its damage'],
+   ['static','Static Totem',2,'Root Totem zaps one enemy in range each second for 3 + 20% of your power per rank'],['quickbolt','Quick Bolt',2,'Splinter Bolt casts 0.15 seconds faster per rank',{ab:'Splinter Bolt',ct:.15}],
+   ['stormcarve','Storm Carving',1,'+8% damage, and Splinter Bolt arcs to one more enemy within 8 yards for 50% of its damage',{k:'dmg',v:.08}]]]},
+ shapefolder:{form:['ox','dragon','wolf'],t:[
+  [['hide','Thick Hide',3,'In Ox form: +4% max health per rank',{k:'hp',v:.04}],['brace','Long Brace',2,'Ox Hide lasts 2 seconds longer per rank',{ab:'Ox Hide',bt:2,bk:'firm'}],
+   ['horned','Horned Fury',2,'Ox Gore builds 5 more Instinct per rank',{ab:'Ox Gore',rg:5}],['hardhide','Hard Hide',2,'In Ox form: take 2% less damage per rank',{k:'dr',v:.02}],
+   ['goreguard','Gore Guard',2,'Ox Gore makes you take 4% less damage per rank for 5 seconds'],['stubborn','Stubborn',2,'Ox Hide cooldown 15% shorter per rank',{ab:'Ox Hide',cd:.15}],
+   ['elderox','Elder Ox',1,'In Ox form: take 8% less damage, and heal 1.5% of your max health each time you are hit',{k:'dr',v:.08}]],
+  [['scales','Warm Scales',3,'In Dragon form: your heals are 5% stronger per rank',{k:'heal',v:.05}],['embermend','Ember Mend',2,'Ember Breath heals you for 1% of your max health per rank',{ab:'Ember Breath',hl:.01}],
+   ['deepember','Deep Embers',2,'Kindled Mending cooldown 15% shorter per rank',{ab:'Kindled Mending',cd:.15}],['burnbreath','Burning Breath',2,'Ember Breath burns the target for 15% of its hit per rank over 4 seconds'],
+   ['hearthglow','Hearth Glow',2,'Kindled Mending\'s heal over time lasts 3 seconds longer per rank',{ab:'Kindled Mending',bt:3,bk:'hot'}],['emberstore','Ember Store',2,'Ember Breath builds 3 more Instinct per rank',{ab:'Ember Breath',rg:3}],
+   ['hearthfire','Hearthfire Dragon',1,'In Dragon form: your heals are 8% stronger, and Kindled Mending scorches every enemy within 8 yards for 10 + 60% of your power',{k:'heal',v:.08}]],
+  [['fangs','Sharp Fangs',3,'Wolf Bite deals 6% more damage per rank',{ab:'Wolf Bite',dm:.06}],['fleet','Fleet Paws',2,'In Wolf form: move 3% faster per rank'],
+   ['rend','Rending Bite',2,'Wolf Bite has 5% more critical hit chance per rank',{ab:'Wolf Bite',cr:.05}],['quickpounce','Quick Pounce',2,'Pounce cooldown 15% shorter per rank',{ab:'Pounce',cd:.15}],
+   ['savage','Savage Pounce',2,'Pounce deals 15% more damage per rank',{ab:'Pounce',dm:.15}],['hunger','Hunger',2,'Wolf Bite builds 3 more Instinct per rank',{ab:'Wolf Bite',rg:3}],
+   ['alpha','Alpha of the Pack',1,'In Wolf form: Pounce makes the target bleed for 40% of its hit over 6 seconds, and each critical hit builds 8 Instinct',{capDps:1}]]]}};
+const ROLES=['tank','healer','dps'],RLABEL={tank:'Tank',healer:'Healer',dps:'Damage'},TCACHE={};
+function trees(cls){if(TCACHE[cls])return TCACHE[cls];const D=CT[cls];return TCACHE[cls]=ROLES.map((role,ti)=>{const [name,,nw]=TNAMES[cls][ti];
+ const nodes=D.t[ti].map((n,ni)=>({id:cls+'.'+ti+'.'+n[0],fx:n[0],name:n[1],m:n[2],desc:n[3],s:n[4]||{},tier:ni<6?(ni>>1)+1:4,cap:ni===6?1:0}));
+ return{role,label:RLABEL[role],name,nw,form:D.form?D.form[ti]:null,nodes}})}
 const tPts=()=>P.level<=15?Math.max(0,P.level-1):14+Math.floor((P.level-15)/3);
 // talent resets: the first is free, then 10 marks, then 10% more each time (10, 11, 12, 13, 15...). Counted per character.
 function talResetCost(){const n=P.talResets|0;return n<=0?0:Math.round(10*Math.pow(1.1,n-1))}
 function talResetLabel(){const c=talResetCost();return 'Reset talents ('+(c?c+' marks':'free')+')'}
 function tSpent(tr){let n=0;for(const nd of(tr?tr.nodes:trees(ME.cls).flatMap(t=>t.nodes)))n+=P.talents[nd.id]||0;return n}
 function tFree(){return tPts()-tSpent()}
-function talentMods(){const o={hp:0,dr:0,dmg:0,heal:0,crit:0,regen:0,cdr:0,leech:0};
- for(const tr of trees(ME.cls))for(const nd of tr.nodes){const r=P.talents[nd.id]||0;if(!r)continue;if(nd.cap)o[nd.k]=1;else o[nd.k]+=nd.v*r}
- if(o.capTank)o.dr+=.15;if(o.capHeal)o.leech+=.1;if(o.capDps)o.dmg+=.15;o.dr=Math.min(o.dr,.5);o.cdr=Math.min(o.cdr,.4);return o}
+let TFX={};const TAB={cur:null,ab:{},acc:0,dots:[],vowT:0,haloT:0};
+const talR=fx=>TFX[fx]||0;
+function talentMods(){const o={hp:0,dr:0,dmg:0,heal:0,crit:0,regen:0,cdr:0,leech:0},fx={},ab={};
+ for(const tr of trees(ME.cls)){if(tr.form&&P.form!==tr.form)continue;
+  for(const nd of tr.nodes){const r=(P.talents||{})[nd.id]||0;if(!r)continue;fx[nd.fx]=r;const s=nd.s;
+   if(s.k)o[s.k]+=s.v*r;if(s.capDps)o.capDps=1;
+   if(s.ab){const A=ab[s.ab]||(ab[s.ab]={});for(const p of['cd','dm','cr','rg','hl','st','ct'])if(s[p])A[p]=(A[p]||0)+s[p]*r;if(s.bt){A.bt=A.bt||{};A.bt[s.bk]=(A.bt[s.bk]||0)+s.bt*r}}}}
+ TFX=fx;TAB.ab=ab;o.dr=Math.min(o.dr,.5);o.cdr=Math.min(o.cdr,.4);return o}
 let TM={hp:0,dr:0,dmg:0,heal:0,crit:0,regen:0,cdr:0,leech:0};
 function learn(nd,tr){if(tFree()<=0)return err('No talent points left');const r=P.talents[nd.id]||0;if(r>=nd.m)return;if(tSpent(tr)<2*(nd.tier-1))return err('Spend '+2*(nd.tier-1)+' points in '+tr.name+' first');
  P.talents[nd.id]=r+1;recalc(true);renderTal();renderBag();save()}
@@ -1086,7 +1365,7 @@ function renderTal(){const el=$('tal'),f=tFree();$('talDot').textContent=f;$('ta
  const ts=trees(ME.cls);
  el.innerHTML=`<div class="fr-top"><h2>${esc(CLASSES[ME.cls].name)} talents</h2><button class="opt" id="talX" style="min-height:36px;padding:2px 10px">Close</button></div>
  <div style="font-weight:800">${f} point${f===1?'':'s'} to spend · ${tSpent()} spent<span style="color:var(--soft);font-weight:700"> · 1 point per level from level 2 to 15, then 1 every 3 levels. Each tier opens after 2 more points in that tree.</span></div>
- <div class="tcols">${ts.map((tr,ti)=>{const sp=tSpent(tr);return `<div class="tree"><h3>${esc(tr.name)}</h3><div class="rl">${tr.label} tree · ${sp} points${tr.nw?' · new idea, not in the class doc yet':''}</div>${[1,2,3,4].map(tier=>`<div class="tier${tier===4?' cap':''}">${tr.nodes.filter(n=>n.tier===tier).map(n=>{const r=P.talents[n.id]||0,lock=sp<2*(tier-1);return `<button class="tn${n.cap?' capn':''}${r>=n.m?' full':r?' some':''}${lock?' lock':''}" data-t="${ti}" data-n="${n.id}">${esc(n.name)}<small>${r}/${n.m}${n.cap?' · capstone':''}</small></button>`}).join('')}</div>`).join('')}</div>`}).join('')}</div>
+ <div class="tcols">${ts.map((tr,ti)=>{const sp=tSpent(tr);return `<div class="tree"><h3>${esc(tr.name)}</h3><div class="rl">${tr.label} tree · ${sp} points${tr.form?' · '+FORMN[tr.form]+' form only':''}${tr.nw?' · new idea, not in the class doc yet':''}</div>${[1,2,3,4].map(tier=>`<div class="tier${tier===4?' cap':''}">${tr.nodes.filter(n=>n.tier===tier).map(n=>{const r=P.talents[n.id]||0,lock=sp<2*(tier-1);return `<button class="tn${n.cap?' capn':''}${r>=n.m?' full':r?' some':''}${lock?' lock':''}" data-t="${ti}" data-n="${n.id}">${esc(n.name)}<small>${r}/${n.m}${n.cap?' · capstone':''}</small></button>`}).join('')}</div>`).join('')}</div>`}).join('')}</div>
  <div class="btns"><button id="talR">${talResetLabel()}</button></div>`;
  $('talX').addEventListener('click',()=>{el.classList.add('hide');$('tip').classList.add('hide')});
  $('talR').addEventListener('click',()=>{const c=talResetCost();if(tSpent()<=0)return err('No talent points spent');if(P.coins<c)return err('Resetting costs '+c+' marks');
@@ -1377,55 +1656,64 @@ function shiftTo(f){const was=P.form||null;if(f===was)f=null;if(P.cast)cancelCas
  P.form=f;recalc(true);P.res=clamp(P.res,0,P.maxRes);rebuildPlayer(true);buildBar();confetti(P.x,P.z,1.2,26);floatText(P,f?FORMN[f]+' form':'Folded form','x');log(f?'You refold into '+FORMN[f]+' form.':'You refold into Folded form.','lg-sys')}
 const PAPER2=col=>new T.MeshLambertMaterial({color:col,map:GRAIN,side:T.DoubleSide});
 function wingGeo(){return G('dwing',()=>{const s=new T.Shape();s.moveTo(0,0);s.lineTo(.5,.35);s.lineTo(1.7,.55);s.lineTo(1.5,.05);s.lineTo(1.25,-.25);s.lineTo(.95,-.15);s.lineTo(.7,-.5);s.lineTo(.4,-.35);s.lineTo(0,-.55);s.closePath();const g=new T.ShapeGeometry(s);g.rotateX(Math.PI/2);return g})}
+const rbx=(w,h,d)=>rbox(w,h,d,Math.min(w,h,d)<.1?0:.35);
 function buildForm(f){
  const sk=RACE[ME.race].skins[ME.skin||0],F=FACTIONS[ME.fac];
  const g=new T.Group(),body=new T.Group();g.add(body);const rig={g,body,legs:[],form:f,legL:new T.Group(),legR:new T.Group(),armL:new T.Group(),armR:new T.Group()};
  if(f==='ox'){body.scale.setScalar(1.2);const hide=0x8b5e3c,dark=0x4a3222,muz=0xd9b48a,horn=0xf1e6c8;
-  const bel=0xb08a62;part(box(1.08,.98,.95),hide,body,0,1.08,.38);part(box(.94,.86,.85),hide,body,0,1.02,-.45);const hp=part(box(.74,.34,.6),hide,body,0,1.6,.42);hp.rotation.x=-.28;part(box(.82,.16,1.4),bel,body,0,.6,-.02,false);part(box(.32,.42,.4),bel,body,0,.78,.92,false);
-  part(box(1.08,.5,.9),F.hex,body,0,1.3,-.25);part(box(1.1,.1,.92),F.trim,body,0,1.06,-.25,false);
-  part(box(1.06,.4,.5),dark,body,0,.7,.55,false);
+  const bel=0xb08a62;part(rbx(1.08,.98,.95),hide,body,0,1.08,.38);part(rbx(.94,.86,.85),hide,body,0,1.02,-.45);const hp=part(rbx(.74,.34,.6),hide,body,0,1.6,.42);hp.rotation.x=-.28;part(rbx(.82,.16,1.4),bel,body,0,.6,-.02,false);part(rbx(.32,.42,.4),bel,body,0,.78,.92,false);
+  part(rbx(1.08,.5,.9),F.hex,body,0,1.3,-.25);part(rbx(1.1,.1,.92),F.trim,body,0,1.06,-.25,false);
+  part(rbx(1.06,.4,.5),dark,body,0,.7,.55,false);
   const head=new T.Group();head.position.set(0,1.3,1.05);body.add(head);rig.head=head;
-  part(box(.6,.55,.55),dark,head,0,0,.15);part(box(.5,.32,.3),muz,head,0,-.12,.5);for(const s of[-1,1])part(box(.06,.06,.04),0x2b2320,head,.12*s,-.1,.66,false);
-  part(box(.62,.12,.4),hide,head,0,.3,.1,false);
+  part(rbx(.6,.55,.55),dark,head,0,0,.15);part(rbx(.5,.32,.3),muz,head,0,-.12,.5);for(const s of[-1,1])part(rbx(.06,.06,.04),0x2b2320,head,.12*s,-.1,.66,false);
+  part(rbx(.62,.12,.4),hide,head,0,.3,.1,false);
   for(const s of[-1,1]){const b1=part(cone(.1,.55,5),horn,head,.48*s,.25,.12);b1.rotation.z=-s*Math.PI/2;const b2=part(cone(.07,.35,5),horn,head,.75*s,.42,.12);b2.rotation.z=-s*.35;
-   const e=new T.Mesh(box(.08,.06,.04),GLOW(0xf2c14e));e.position.set(.17*s,.1,.43);head.add(e);const ear=part(box(.22,.08,.14),hide,head,.36*s,.12,-.05,false);ear.rotation.z=.3*s}
+   const e=new T.Mesh(box(.08,.06,.04),GLOW(0xf2c14e));e.position.set(.17*s,.1,.43);head.add(e);const ear=part(rbx(.22,.08,.14),hide,head,.36*s,.12,-.05,false);ear.rotation.z=.3*s}
   for(const [x,z] of[[-.32,.6],[.32,.6],[-.32,-.6],[.32,-.6]])rig.legs.push(legJ(body,x,.8,z,{w:.28,d:.3,u:.4,l:.32,p:.12,c:hide,c2:dark,pc:0x2b2320,h0:z<0?-.12:0,k0:z<0?.22:0,amp:.5}));
-  const tl=new T.Group();tl.position.set(0,1.4,-.86);body.add(tl);part(box(.07,.7,.07),hide,tl,0,-.35,0,false);part(box(.16,.2,.16),dark,tl,0,-.72,0,false);tl.rotation.x=.25;rig.tail=tl}
+  const tl=new T.Group();tl.position.set(0,1.4,-.86);body.add(tl);part(rbx(.07,.7,.07),hide,tl,0,-.35,0,false);part(rbx(.16,.2,.16),dark,tl,0,-.72,0,false);tl.rotation.x=.25;rig.tail=tl}
  else if(f==='dragon'){const hv=new T.Group();hv.position.y=.8;body.add(hv);rig.hover=hv;
   body.scale.setScalar(1.15);const sc=ME.fac==='accord'?0x3f8aa8:0xc8553a,belly=0xf1d9a0,horn=0xf1e6c8,spar=new T.Color(sc).multiplyScalar(.7).getHex();
-  const tor=part(ico(.55),sc,hv,0,1,0);tor.scale.set(1,.85,1.35);part(box(.5,.3,.8),belly,hv,0,.72,.05,false);
+  const tor=part(rsph(.55),sc,hv,0,1,0);tor.scale.set(1,.85,1.35);part(rbx(.5,.3,.8),belly,hv,0,.72,.05,false);
   for(let i=0;i<4;i++){const sp=part(cone(.08,.26,4),horn,hv,0,1.45-i*.03,.35-i*.28,false);sp.rotation.x=-.4}
   const neck=new T.Group();neck.position.set(0,1.2,.6);hv.add(neck);rig.neck=neck;
-  for(let i=0;i<3;i++){const n=part(box(.28-i*.03,.28-i*.03,.3),sc,neck,0,i*.2,i*.16);n.rotation.x=-.5}
-  const head=new T.Group();head.position.set(0,.62,.5);neck.add(head);rig.head=head;
-  part(box(.42,.36,.46),sc,head,0,0,0);part(box(.32,.2,.38),sc,head,0,-.06,.36);part(box(.3,.06,.3),belly,head,0,-.17,.36,false);
-  for(const s of[-1,1]){const hn=part(cone(.06,.4,4),horn,head,.14*s,.25,-.2);hn.rotation.x=-.9;const e=new T.Mesh(box(.08,.05,.04),GLOW(0xffd36b));e.position.set(.13*s,.08,.24);head.add(e);part(box(.03,.03,.03),0x2b2320,head,.08*s,-.02,.56,false)}
+  // one solid tapered neck from the shoulders into the back of the skull (v12 fix: the head no longer floats)
+  {const nk=part(cyl(.15,.22,.92,8),sc,neck,0,.29,.23);nk.rotation.x=Math.atan2(.46,.58);
+   for(let i=0;i<3;i++){const t=.18+i*.27,n=part(rbx(.27-i*.025,.2,.24),sc,neck,0,.58*t,.46*t,false);n.rotation.x=-.9;const r=part(cone(.05,.16,4),horn,neck,0,.58*t+.15,.46*t-.06,false);r.rotation.x=-.5}}
+  const head=new T.Group();head.position.set(0,.58,.46);neck.add(head);rig.head=head;
+  part(rbx(.42,.36,.46),sc,head,0,0,0);part(rbx(.32,.2,.38),sc,head,0,-.06,.36);part(rbx(.3,.06,.3),belly,head,0,-.17,.36,false);
+  for(const s of[-1,1]){const hn=part(cone(.06,.4,4),horn,head,.14*s,.25,-.2);hn.rotation.x=-.9;const e=new T.Mesh(box(.08,.05,.04),GLOW(0xffd36b));e.position.set(.13*s,.08,.24);head.add(e);part(rbx(.03,.03,.03),0x2b2320,head,.08*s,-.02,.56,false)}
   const mouth=new T.Mesh(box(.22,.08,.08),GLOW(0xf6a23c));mouth.position.set(0,-.12,.56);head.add(mouth);rig.mouth=mouth;
   rig.wings=[];for(const s of[-1,1]){const w=new T.Group();w.position.set(.32*s,1.3,.05);hv.add(w);
    const mem=new T.Mesh(wingGeo(),PAPER2(0xf4ecd8));mem.castShadow=true;mem.scale.set(s*1.25,1,1.35);w.add(mem);
-   const sp0=part(box(1.6,.05,.05),spar,w,.8*s,0,.3,false);sp0.rotation.y=-s*.2;
-   for(const [x,z] of[[.95,-.15],[.4,-.35]]){const r=part(box(.03,.03,.55),spar,w,x*s,.01,z*.4,false);r.rotation.y=s*.5}
+   const sp0=part(rbx(1.6,.05,.05),spar,w,.8*s,0,.3,false);sp0.rotation.y=-s*.2;
+   for(const [x,z] of[[.95,-.15],[.4,-.35]]){const r=part(rbx(.03,.03,.55),spar,w,x*s,.01,z*.4,false);r.rotation.y=s*.5}
    w.userData.s=s;rig.wings.push(w)}
   const tail=new T.Group();tail.position.set(0,.95,-.7);hv.add(tail);rig.tail=tail;let tp=tail;
-  for(let i=0;i<3;i++){const seg=new T.Group();seg.position.z=i?-.38:0;tp.add(seg);part(box(.26-i*.06,.22-i*.05,.42),sc,seg,0,0,-.2);seg.rotation.x=.18;tp=seg;(rig.tsegs=rig.tsegs||[]).push(seg)}
+  for(let i=0;i<3;i++){const seg=new T.Group();seg.position.z=i?-.38:0;tp.add(seg);part(rbx(.26-i*.06,.22-i*.05,.42),sc,seg,0,0,-.2);seg.rotation.x=.18;tp=seg;(rig.tsegs=rig.tsegs||[]).push(seg)}
   const tip=part(tet(.2),F.hex,tp,0,0,-.5);tip.rotation.set(.6,0,.8);
-  for(const [x,z] of[[-.28,.3],[.28,.3],[-.28,-.3],[.28,-.3]]){const l=new T.Group();l.position.set(x,.7,z);hv.add(l);part(box(.14,.38,.16),sc,l,0,-.18,0);part(box(.16,.06,.22),horn,l,0,-.38,.04,false);l.rotation.x=.5;rig.legs.push(l)}}
+  for(const [x,z] of[[-.28,.3],[.28,.3],[-.28,-.3],[.28,-.3]]){const l=new T.Group();l.position.set(x,.7,z);hv.add(l);part(rbx(.14,.38,.16),sc,l,0,-.18,0);part(rbx(.16,.06,.22),horn,l,0,-.38,.04,false);l.rotation.x=.5;rig.legs.push(l)}}
  else{const fur=new T.Color(sk).lerp(new T.Color(0xb0703a),.6).getHex(),light=0xf1e6c8,dark=new T.Color(fur).multiplyScalar(.6).getHex();
-  part(box(.62,.62,.62),fur,body,0,1.06,.34);const hq=part(box(.52,.52,.72),fur,body,0,1.0,-.38);hq.rotation.x=-.08;part(box(.42,.14,1.05),light,body,0,.74,0,false);part(box(.36,.08,1.2),dark,body,0,1.38,-.05,false);
+  part(rbx(.62,.62,.62),fur,body,0,1.06,.34);const hq=part(rbx(.52,.52,.72),fur,body,0,1.0,-.38);hq.rotation.x=-.08;part(rbx(.42,.14,1.05),light,body,0,.74,0,false);part(rbx(.36,.08,1.2),dark,body,0,1.38,-.05,false);
   for(const s of[-1,0,1]){const r=part(cone(.16,.42,4),light,body,.2*s,.86,.72+(s?0:.06),false);r.rotation.x=Math.PI*.85}
-  part(box(.64,.18,.3),F.hex,body,0,1.32,.82);part(box(.2,.28,.06),F.hex,body,.12,1.1,.98,false);part(box(.66,.05,.32),F.trim,body,0,1.42,.82,false);
+  part(rbx(.64,.18,.3),F.hex,body,0,1.32,.82);part(rbx(.2,.28,.06),F.hex,body,.12,1.1,.98,false);part(rbx(.66,.05,.32),F.trim,body,0,1.42,.82,false);
   const head=new T.Group();head.position.set(0,1.45,1.0);body.add(head);rig.head=head;
-  part(box(.44,.4,.44),fur,head,0,0,.1);part(box(.24,.2,.36),light,head,0,-.08,.46);part(box(.08,.07,.06),0x2b2320,head,0,-.01,.65,false);
+  part(rbx(.44,.4,.44),fur,head,0,0,.1);part(rbx(.24,.2,.36),light,head,0,-.08,.46);part(rbx(.08,.07,.06),0x2b2320,head,0,-.01,.65,false);
   for(const s of[-1,1]){const ear=part(cone(.11,.36,4),fur,head,.15*s,.34,0);ear.rotation.z=-.12*s;const e=new T.Mesh(box(.08,.05,.04),GLOW(0xf2c14e));e.position.set(.12*s,.07,.33);head.add(e)}
   for(const [x,z] of[[-.2,.48],[.2,.48],[-.2,-.5],[.2,-.5]])rig.legs.push(legJ(body,x,.8,z,{w:.16,d:.19,u:.38,l:.36,p:.08,c:fur,c2:fur,pc:dark,h0:z<0?-.3:0,k0:z<0?.55:.04,amp:.6}));
   const tl=new T.Group();tl.position.set(0,1.18,-.65);body.add(tl);const tc=part(cone(.15,.85,5),fur,tl,0,0,-.42);tc.rotation.x=-Math.PI/2;part(cone(.1,.25,5),light,tl,0,0,-.88,false).rotation.x=-Math.PI/2;tl.rotation.x=-.5;rig.tail=tl}
- const hb=new T.Mesh(box(1.4,2.2,1.8),HIT);hb.position.y=1.1;g.add(hb);rig.hit=hb;return rig}
-function animForm(rig,dt,mv,ph,atk){const now=performance.now();
+ const hb=new T.Mesh(box(1.4,2.2,1.8),HIT);hb.position.y=1.1;g.add(hb);rig.hit=hb;return heroMerge(rig)}
+function animForm(rig,dt,mvIn,ph,atk){const now=performance.now();dt=Math.min(Math.max(dt||.016,0),.1);
+ const A=rig.A||(rig.A={mv:mvIn||0,yaw:rig.g.rotation.y,at:0});A.mv+=((mvIn||0)-A.mv)*(1-Math.exp(-dt*7));const mv=A.mv;A.at+=((atk||0)-A.at)*(1-Math.exp(-dt*20));atk=A.at;
+ {let d=rig.g.rotation.y-A.yaw;d=Math.atan2(Math.sin(d),Math.cos(d));if(Math.abs(d)>2.4)A.yaw=rig.g.rotation.y;else A.yaw+=d*(1-Math.exp(-dt*12));rig.g.rotation.y=A.yaw}
  rig.legs.forEach((l,i)=>{const u=l.userData,o=ph+(rig.form==='dragon'?(i%2?Math.PI:0)+(i>1?1:0):(i===1||i===2?Math.PI:0));l.rotation.x=(rig.form==='dragon'?.5+Math.sin(now*.004+i)*.15:(u.h0||0))+Math.sin(o)*(u.amp||.6)*mv*(rig.form==='dragon'?.3:1);if(u.knee)u.knee.rotation.x=u.k0+Math.max(0,Math.cos(o))*.8*mv});
- if(rig.form==='ox'){rig.body.position.y=Math.abs(Math.sin(ph))*.05*mv;if(rig.head)rig.head.rotation.x=atk*.6;if(rig.tail)rig.tail.rotation.z=Math.sin(now*.003)*.3}
- else if(rig.form==='dragon'){rig.body.position.y=0;rig.hover.position.y=.8+Math.sin(now*.003)*.15;const fl=Math.sin(now*.012);rig.wings.forEach(w=>w.rotation.z=w.userData.s*(fl*.6+.15));rig.hover.rotation.x=mv*.12;
-  rig.neck.rotation.x=-atk*.35;rig.mouth.scale.setScalar(1+atk*1.8);(rig.tsegs||[]).forEach((s,i)=>s.rotation.y=Math.sin(now*.003-i*.8)*.25)}
- else{rig.body.position.y=Math.abs(Math.sin(ph))*.08*mv;rig.body.rotation.x=-atk*.15;if(rig.head){rig.head.rotation.x=atk*.5;rig.head.rotation.y=(1-mv)*Math.sin(now*.0005)*.3}if(rig.tail)rig.tail.rotation.y=Math.sin(now*.006)*.35}}
+ const br=Math.sin(now*.002);
+ if(rig.form==='ox'){rig.body.position.y=Math.abs(Math.sin(ph))*.06*mv+br*.01*(1-mv);rig.body.rotation.z=Math.sin(ph)*.04*mv;rig.body.rotation.y=Math.sin(ph)*.04*mv;
+  if(rig.head){rig.head.rotation.x=atk*.6-Math.abs(Math.sin(ph))*.08*mv+Math.sin(now*.0011)*.04*(1-mv);rig.head.rotation.y=Math.sin(now*.0005)*.18*(1-mv)}if(rig.tail)rig.tail.rotation.z=Math.sin(now*.003)*.3}
+ else if(rig.form==='dragon'){rig.body.position.y=0;rig.hover.position.y=.8+Math.sin(now*.003)*.15;const fl=Math.sin(now*(.009+.005*mv));rig.wings.forEach(w=>w.rotation.z=w.userData.s*(fl*(.55+.15*mv)+.15));
+  rig.hover.rotation.x+=((mv*.14)-rig.hover.rotation.x)*(1-Math.exp(-dt*5));rig.hover.rotation.z=Math.sin(now*.0016)*.05;
+  rig.neck.rotation.x=-atk*.35+Math.sin(now*.0021)*.05;if(rig.head)rig.head.rotation.y=Math.sin(now*.0007)*.2*(1-mv);rig.mouth.scale.setScalar(1+atk*1.8);(rig.tsegs||[]).forEach((s,i)=>s.rotation.y=Math.sin(now*.003-i*.8)*.25)}
+ else{rig.body.position.y=Math.abs(Math.sin(ph))*.08*mv+br*.008*(1-mv);rig.body.rotation.x=-atk*.15-Math.sin(ph*2)*.03*mv;rig.body.rotation.z=Math.sin(ph)*.03*mv;
+  if(rig.head){rig.head.rotation.x=atk*.5+Math.sin(ph*2)*.05*mv;rig.head.rotation.y=(1-mv)*Math.sin(now*.0005)*.3}if(rig.tail){rig.tail.rotation.y=Math.sin(now*(mv>.5?.012:.006))*(.35+.1*mv);rig.tail.rotation.x=-.5+mv*.25}}}
 {const _pm0=projMesh;projMesh=function(k){if(k!=='ember')return _pm0(k);const g=new T.Group();const c=new T.Mesh(tet(.24),GLOW(0xf6a23c));g.add(c);const c2=new T.Mesh(oct(.13),GLOW(0xffd36b));c2.position.z=-.3;g.add(c2);return g};
  const _rc0=recalc;recalc=function(keep){if(mode!=='game')P.form=null;const frac=P.maxHp?P.hp/P.maxHp:1;_rc0(false);
   if(ME.cls==='shapefolder'&&P.form){const f=P.form;if(f==='ox'){P.maxHp=Math.round(P.maxHp*1.3);TM.dr=Math.min(.6,TM.dr+.1);P.speed*=.9}else if(f==='dragon')TM.heal+=.15;else{TM.dmg+=.15;P.speed*=1.1}}
@@ -1452,6 +1740,8 @@ const QUESTS=[
  {title:'Bugs in the Binding',mob:'beetle',need:5,xp:320,text:'Scrap beetles are chewing through every crate and scroll they can find. Squash 5 of them in the Scrapfield or the western meadow.',where:'Scrapfield (south-east) or the western meadow'},
  {title:'The Briar Bear',mob:'bear',need:1,xp:600,rar:2,choose:3,text:'Something huge sleeps inside Briarhollow, the stone ring in the north-west. It is an elite: level up first, and watch your health.',where:'Briarhollow (north-west)'}
 ];
+// v12: the vale now follows the race homelands (levels 5 to 9), so its quest experience is scaled up to match
+QUESTS.forEach(q=>{q.xp=Math.round(q.xp*2.2)});
 const LCAP=50;
 function xpNeed(l){return l<=15?140*l+40*l*l:11100+(l-15)*1200}
 function gainXp(n){if(P.level>=LCAP){return}P.xp+=n;floatText(P,'+'+n+' xp','x');log('You gain '+n+' experience.','lg-xp');
@@ -1513,7 +1803,7 @@ function questChoices(q,Q){if(!q.choices||q.choices.length!==Q.choose){const sl=
 {const _ew=enterWorld;enterWorld=function(sv){for(const u of units){if(u.loot){u.loot=null;u.lootT=0;if(u.glint){scene.remove(u.glint);u.glint=null}u.plate.classList.remove('lootp')}}closeLoot();return _ew(sv)}}
 
 /* =================== UI HELPERS =================== */
-function log(html,cls){const d=document.createElement('div');if(cls)d.className=cls;d.innerHTML=html;const L=$('log');L.appendChild(d);while(L.children.length>9)L.firstChild.remove()}
+function log(html,cls){const d=document.createElement('div');if(cls)d.className=cls;d.innerHTML=html;const L=$('log');const atEnd=L.scrollHeight-L.scrollTop-L.clientHeight<30;L.appendChild(d);while(L.children.length>150)L.firstChild.remove();if(atEnd)L.scrollTop=L.scrollHeight}
 let errT=0;function err(m){$('err').textContent=m;$('err').style.opacity=1;errT=1.6}
 let toastT=0;function toast(h,p){$('toastH').textContent=h;$('toastP').textContent=p||'';$('toast').style.opacity=1;toastT=2.8}
 const floats=[];
@@ -2315,7 +2605,42 @@ const xdIn=(x,z)=>Math.abs(x)<XD_HW&&z>XD_Z0-60&&z<XD_Z0+XDUN.length*XD_BAND;
 const xdAt=z=>XDUN[clamp(Math.floor((z-XD_Z0+60)/XD_BAND),0,XDUN.length-1)];
 const xdCur=()=>P.inst&&XDEF[P.inst]||null;
 // ---- layout: entry hall, then per boss: corridor, trash hall, corridor, boss room
-function xdLayout(d){if(d.rooms)return d.rooms;const L=[],k=d.raid?1.25:1;let z=d.z0;
+// v12: higher dungeons (level 20+) are laid out as a branching maze on a coarse grid: a main path that turns,
+// dead-end treasure alcoves with bonus trash, and short loops. Deterministic per dungeon, so party sync (dgIdx) holds.
+function xdMaze(d){const raid=!!d.raid,k=raid?1.25:1,C=raid?58:50,cols=raid?5:6,nb=d.bosses.length,sz=w=>2*Math.round(w*k/2);
+ const S0=sz(16),rows=Math.floor(((raid?505:455)-S0/2-sz(40)/2)/C)+1,colX=c=>(c-(cols-1)/2)*C,rowZ=r=>d.z0+S0/2+r*C,K=(c,r)=>c+','+r;
+ const dims={start:[16,16],trash:[24,24],guard:[12,12],elbow:[10,10],loop:[10,10],side:[18,18]};
+ for(let at=0;at<800;at++){const rn=mulberry(77003+d.z0*7+at*131),occ={};
+  const seq=[{t:'start'}];for(let i=0;i<nb;i++){if(i===0||rn()<.65)seq.push({t:'elbow'});seq.push({t:'trash',pi:i});if(rn()<.55)seq.push({t:'elbow'});seq.push({t:'guard',guard:i});seq.push({t:'boss',boss:i})}
+  let c=rn()*cols|0,r=0,ok=true,turns=0,ld=null;const path=[];
+  for(const n of seq){if(path.length){const op=[];for(const [dc,dr] of[[1,0],[-1,0],[0,1]]){const nc=c+dc,nr=r+dr;if(nc<0||nc>=cols||nr>=rows||occ[K(nc,nr)])continue;op.push([dc,dr])}
+    if(!op.length){ok=false;break}const sd=op.filter(o=>o[0]),fw=op.filter(o=>o[1]),p=(sd.length&&(!fw.length||rn()<.5))?sd[rn()*sd.length|0]:fw[0];
+    if(ld&&(ld[0]!==p[0]||ld[1]!==p[1]))turns++;ld=p;c+=p[0];r+=p[1]}
+   n.c=c;n.r=r;occ[K(c,r)]=n;path.push(n)}
+  if(!ok||turns<Math.ceil(seq.length*.35))continue;
+  const edges=[];for(let i=1;i<path.length;i++)edges.push([path[i-1],path[i]]);
+  const extra=[],noLoop=n=>n.t==='boss'||n.t==='guard';let loops=0;
+  for(let i=0;i+2<path.length&&loops<2;i++){const a=path[i],m=path[i+1],b=path[i+2];if(noLoop(a)||noLoop(m)||noLoop(b)||a.c===b.c||a.r===b.r||rn()<.35)continue;
+   const e=m.c===a.c?{t:'loop',c:b.c,r:a.r}:{t:'loop',c:a.c,r:b.r};if(occ[K(e.c,e.r)])continue;occ[K(e.c,e.r)]=e;extra.push(e);edges.push([a,e],[e,b]);loops++;i+=3}
+  const want=raid?5:3,cand=path.filter(n=>n.t==='trash'||n.t==='elbow'||n.t==='start');let sides=0;
+  for(let s=cand.length-1;s>0;s--){const j=rn()*(s+1)|0;[cand[s],cand[j]]=[cand[j],cand[s]]}
+  for(const n of cand){if(sides>=want)break;const fr=[[1,0],[-1,0],[0,1],[0,-1]].map(([dc,dr])=>({c:n.c+dc,r:n.r+dr})).filter(q=>q.c>=0&&q.c<cols&&q.r>=0&&q.r<rows&&!occ[K(q.c,q.r)]);if(!fr.length)continue;
+   const q=fr[rn()*fr.length|0],sn={t:'side',c:q.c,r:q.r};occ[K(q.c,q.r)]=sn;extra.push(sn);edges.push([n,sn]);sides++}
+  if(sides<want-1||loops<1)continue;
+  const L=[];
+  for(const n of path.concat(extra)){let [w,dz]=n.t==='boss'?(n.boss===nb-1?[34,40]:[30,32]):dims[n.t];w=sz(w);dz=sz(dz);const x=colX(n.c),z=rowZ(n.r);
+   const R0={x0:x-w/2,x1:x+w/2,z0:z-dz/2,z1:z+dz/2,n:n.t==='start'?d.short+' Gate':n.t==='trash'?d.short+(n.pi?' Halls':' Hall'):n.t==='boss'?d.bosses[n.boss][1]:n.t==='side'?'Treasure Alcove':n.t==='guard'?'Guarded Passage':'Passage',
+    t:n.t==='guard'||n.t==='elbow'||n.t==='loop'?'cor':n.t,cx:x,cz:z,node:1,doors:[]};
+   if(n.t==='trash')R0.pi=n.pi;if(n.t==='guard')R0.guard=n.guard;if(n.t==='boss')R0.boss=n.boss;if(n.t==='side')R0.side=1;n.R=R0;L.push(R0)}
+  const cw=raid?8:6,ov=3;
+  for(const [a,b] of edges){const A=a.R,Bq=b.R,hz=a.r===b.r;let R0;
+   if(hz){const [l,q]=A.cx<Bq.cx?[A,Bq]:[Bq,A];R0={x0:l.x1-ov,x1:q.x0+ov,z0:l.cz-cw/2,z1:l.cz+cw/2};l.doors.push({x:l.x1,z:l.cz,s:'e'});q.doors.push({x:q.x0,z:q.cz,s:'w'})}
+   else{const [l,q]=A.cz<Bq.cz?[A,Bq]:[Bq,A];R0={x0:l.cx-cw/2,x1:l.cx+cw/2,z0:l.z1-ov,z1:q.z0+ov};l.doors.push({x:l.cx,z:l.z1,s:'n'});q.doors.push({x:q.cx,z:q.z0,s:'s'})}
+   L.push(Object.assign(R0,{n:'Passage',t:'cor',cx:(R0.x0+R0.x1)/2,cz:(R0.z0+R0.z1)/2,hz,doors:[]}))}
+  const st=path[0].R,lb=path[path.length-1].R;
+  d.maze=true;d.trail=path.map(n=>({x:n.R.cx,z:n.R.cz,t:n.t}));d.rooms=L;d.start={x:st.cx,z:d.z0+8};d.exit={x:st.cx,z:d.z0+2.6};d.end={x:lb.cx,z:lb.z1-2.8};d.mazeTry=at;return L}
+ return null}
+function xdLayout(d){if(d.rooms)return d.rooms;if(d.lv[0]>=20&&xdMaze(d))return d.rooms;const L=[],k=d.raid?1.25:1;let z=d.z0;
  const add=(w,dd,n,t,extra)=>{const r=Object.assign({x0:-w*k/2,x1:w*k/2,z0:z,z1:z+dd*k,n,t},extra||{});L.push(r);z=r.z1;return r};
  add(14,16,d.short+' Gate','start');
  d.bosses.forEach(([b,lair],i)=>{const last=i===d.bosses.length-1;add(8,18,'Passage','cor');add(24,24,d.short+(i?' Halls':' Hall'),'trash',{pi:i});add(8,14,'Passage','cor',{guard:i});add(last?34:30,last?40:32,lair,'boss',{boss:i})});
@@ -2323,16 +2648,19 @@ function xdLayout(d){if(d.rooms)return d.rooms;const L=[],k=d.raid?1.25:1;let z=
  d.rooms=L;d.start={x:0,z:d.z0+8};d.exit={x:0,z:d.z0+2.6};d.end={x:0,z:L[L.length-1].z1-2.8};return L}
 XDUN.forEach(xdLayout);
 function xdRoom(d,x,z){for(const r of d.rooms)if(z>=r.z0&&z<=r.z1&&x>=r.x0-1&&x<=r.x1+1)return r;return d.rooms[0]}
-function xdClamp(o,r){const d=xdAt(o.z);let best=null,bd=1e9;for(const R0 of d.rooms){const x=clamp(o.x,R0.x0+r,R0.x1-r),z=clamp(o.z,R0.z0+(R0.eLo?-r:r),R0.z1+(R0.eHi?r:-r)),dd=(x-o.x)**2+(z-o.z)**2;if(dd<bd){bd=dd;best=[x,z]}if(dd===0)break}
+function xdClamp(o,r){const d=xdAt(o.z);let best=null,bd=1e9;
+ if(d.maze){for(const R0 of d.rooms){const h=Math.min(r,(R0.x1-R0.x0)/2-.05),v=Math.min(r,(R0.z1-R0.z0)/2-.05),x=clamp(o.x,R0.x0+h,R0.x1-h),z=clamp(o.z,R0.z0+v,R0.z1-v),dd=(x-o.x)**2+(z-o.z)**2;if(dd<bd){bd=dd;best=[x,z]}if(dd===0)break}if(best){o.x=best[0];o.z=best[1]}return}
+for(const R0 of d.rooms){const x=clamp(o.x,R0.x0+r,R0.x1-r),z=clamp(o.z,R0.z0+(R0.eLo?-r:r),R0.z1+(R0.eHi?r:-r)),dd=(x-o.x)**2+(z-o.z)**2;if(dd<bd){bd=dd;best=[x,z]}if(dd===0)break}
  if(best){o.x=best[0];o.z=best[1]}}
 // spawn list: [kind, x, z, pack, bossIndex]
 function xdSpawns(d){if(d.spawns)return d.spawns;const S=[],raid=!!d.raid;let pk=1;
- for(const r of d.rooms){const zc=(r.z0+r.z1)/2,w=r.x1-r.x0;
+ for(const r of d.rooms){const zc=(r.z0+r.z1)/2,w=r.x1-r.x0,cx=(r.x0+r.x1)/2;
   if(r.t==='trash'){const a=d.trash[0],b=d.trash[1];const p1=pk++,p2=pk++;
-   S.push([a,-w*.22,zc-4,p1],[b,0,zc-6,p1],[a,w*.22,zc-4,p1]);if(raid)S.push([b,0,zc-1,p1]);
-   S.push([b,-w*.28,zc+6,p2],[a,w*.28,zc+6,p2]);if(raid)S.push([a,0,zc+7,p2])}
-  else if(r.t==='cor'&&r.guard!=null){const p=pk++;S.push([d.trash[1],-1.6,zc,p],[d.trash[0],1.6,zc+1,p])}
-  else if(r.t==='boss')S.push([d.bosses[r.boss][0],0,zc+(r.z1-r.z0)*.18,0,r.boss])}
+   S.push([a,cx-w*.22,zc-4,p1],[d.trash[2]||b,cx,zc-6,p1],[a,cx+w*.22,zc-4,p1]);if(raid)S.push([d.trash[3]||b,cx,zc-1,p1]);
+   S.push([b,cx-w*.28,zc+6,p2],[a,cx+w*.28,zc+6,p2]);if(raid)S.push([a,cx,zc+7,p2])}
+  else if(r.t==='cor'&&r.guard!=null){const p=pk++;S.push([d.trash[1],cx-1.6,zc,p],[d.trash[0],cx+1.6,zc+1,p])}
+  else if(r.side){const p=pk++;S.push([d.trash[0],cx-3,zc-1,p],[d.trash[1],cx+3,zc+1,p]);if(raid)S.push([d.trash[2]||d.trash[0],cx,zc+3,p])} // v12 bonus pack in a treasure alcove
+  else if(r.t==='boss')S.push([d.bosses[r.boss][0],cx,zc+(r.z1-r.z0)*.18,0,r.boss])}
  d.spawns=S;return S}
 XDUN.forEach(xdSpawns);
 // ---- materials (shared, tinted by vertex colour)
@@ -2357,30 +2685,47 @@ function xdBuild(d){const st=xdState(d.id);if(st.built)return;st.built=true;cons
  const M4=(x,y,z,o)=>new T.Matrix4().compose(new T.Vector3(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(o.rx||0,o.ry||0,o.rz||0)),new T.Vector3(o.sx||o.s||1,o.sy||o.s||1,o.sz||o.s||1));
  const put=(a,geo,col,x,y,z,o={})=>{const m=M4(x,y,z,o);if(o.wu)addWU(a,geo,m,col,o.wu);else addTo(a,geo,m,col);if(o.out)addTo(O,geo,m.clone().multiply(new T.Matrix4().makeScale(1.06,1.06,1.06)),0)};
  const B=box(1,1,1),WH=d.raid?8.5:6.5,CH=WH+(d.raid?4:3.1),sh=k=>[0xffffff,0xf0ebe4,0xe4ddd2,0xd8d2c8][k&3],tint=(c,k)=>new T.Color(c).multiplyScalar(k).getHex();
- const L=d.rooms,zA=L[0].z0,zB=L[L.length-1].z1;
- put(F,B,tint(d.floor,.55),0,-.6,(zA+zB)/2,{sx:60,sy:1,sz:zB-zA+8,wu:4});
- for(const r of L)put(F,B,d.floor,(r.x0+r.x1)/2,-.06,(r.z0+r.z1)/2,{sx:r.x1-r.x0+.2,sy:.12,sz:r.z1-r.z0+.2,wu:4});
- const wallSeg=(x0,z0,x1,z1)=>{const Ln=Math.hypot(x1-x0,z1-z0);if(Ln<.05)return;const n=Math.max(1,Math.round(Ln/3));const hz=Math.abs(z1-z0)<.01;
+ const L=d.rooms,LB=d.maze?L.find(r=>r.boss===d.bosses.length-1):L[L.length-1],zA=L[0].z0,zB=LB.z1,MZ=!!d.maze;
+ const nearDoor=(r,x,z,m)=>!!r.doors&&r.doors.some(q=>Math.abs(q.x-x)<m&&Math.abs(q.z-z)<m);
+ if(MZ){let a=1e9,b=-1e9,c=1e9,e=-1e9;for(const r of L){a=Math.min(a,r.x0);b=Math.max(b,r.x1);c=Math.min(c,r.z0);e=Math.max(e,r.z1)}put(F,B,tint(d.floor,.55),(a+b)/2,-.6,(c+e)/2,{sx:b-a+8,sy:1,sz:e-c+8,wu:4})}
+ else put(F,B,tint(d.floor,.55),0,-.6,(zA+zB)/2,{sx:60,sy:1,sz:zB-zA+8,wu:4});
+ for(const r of L)put(F,B,d.floor,(r.x0+r.x1)/2,MZ&&!r.node?-.075:-.06,(r.z0+r.z1)/2,{sx:r.x1-r.x0+.2,sy:.12,sz:r.z1-r.z0+.2,wu:4});
+ // v12 flagstone seams across the floors
+ for(const r of L){const sc=tint(d.floor,.72);for(let z=r.z0+3;z<r.z1-.5;z+=3)put(D,B,sc,(r.x0+r.x1)/2,.006,z,{sx:r.x1-r.x0,sy:.014,sz:.07});for(let x=r.x0+3;x<r.x1-.5;x+=3)put(D,B,sc,x,.006,(r.z0+r.z1)/2,{sx:.07,sy:.014,sz:r.z1-r.z0})}
+ const wallSeg=(x0,z0,x1,z1)=>{const Ln=Math.hypot(x1-x0,z1-z0);if(Ln<.05)return;const n=Math.max(1,Math.round(Ln/(MZ?4.5:3)));const hz=Math.abs(z1-z0)<.01;
   for(let i=0;i<n;i++){const t0=i/n,t1=(i+1)/n,cx=x0+(x1-x0)*(t0+t1)/2,cz=z0+(z1-z0)*(t0+t1)/2,l=Ln/n;const k=(i+Math.abs(cx|0)+Math.abs(cz|0));const wc=new T.Color(d.wall).multiply(new T.Color(sh(k))).getHex();
    put(W,B,wc,cx,WH/2,cz,{sx:hz?l+.02:1,sy:WH,sz:hz?1:l+.02,wu:4});put(WU,B,tint(wc,.85),cx,WH+(CH-WH)/2,cz,{sx:hz?l+.02:1,sy:CH-WH,sz:hz?1:l+.02,wu:4});
-   put(D,B,d.deco,cx,.2,cz,{sx:hz?l+.04:1.1,sy:.4,sz:hz?1.1:l+.04})}
+   put(D,B,d.deco,cx,.2,cz,{sx:hz?l+.04:1.1,sy:.4,sz:hz?1.1:l+.04});
+   if(i>0){const px=x0+(x1-x0)*t0,pz=z0+(z1-z0)*t0;put(D,B,tint(d.wall,.78),px,WH/2,pz,{sx:hz?.45:1.25,sy:WH,sz:hz?1.25:.45})}} // v12 pilaster at each joint
   put(D,B,tint(d.deco,1.3),(x0+x1)/2,WH+.12,(z0+z1)/2,{sx:hz?Ln+.1:1.3,sy:.25,sz:hz?1.3:Ln+.1})};
- L.forEach((r,i)=>{const hw=.5;wallSeg(r.x0-hw,r.z0,r.x0-hw,r.z1);wallSeg(r.x1+hw,r.z0,r.x1+hw,r.z1);const prev=L[i-1],next=L[i+1];
+ if(MZ){// v12 maze: rasterise the walkable union on a 1 yard grid and wall every edge between floor and rock
+  let X0=1e9,X1=-1e9,Z0=1e9,Z1=-1e9;for(const r of L){X0=Math.min(X0,r.x0);X1=Math.max(X1,r.x1);Z0=Math.min(Z0,r.z0);Z1=Math.max(Z1,r.z1)}X0=Math.floor(X0)-2;Z0=Math.floor(Z0)-2;
+  const GW=Math.ceil(X1)-X0+3,GH=Math.ceil(Z1)-Z0+3,g8=new Uint8Array(GW*GH),wk=(i,j)=>i>=0&&j>=0&&i<GW&&j<GH&&g8[j*GW+i]===1;
+  for(const r of L)for(let j=Math.round(r.z0)-Z0;j<Math.round(r.z1)-Z0;j++)for(let i=Math.round(r.x0)-X0;i<Math.round(r.x1)-X0;i++)g8[j*GW+i]=1;
+  for(let j=0;j<=GH;j++)for(const lo of[1,0]){const e=i=>lo?wk(i,j-1)&&!wk(i,j):wk(i,j)&&!wk(i,j-1),ji=lo?j-1:j;let i=0;
+   while(i<GW){if(!e(i)){i++;continue}const s0=i;while(i<GW&&e(i))i++;const zz=Z0+j+(lo?.5:-.5);wallSeg(X0+s0-(wk(s0-1,ji)?0:1),zz,X0+i+(wk(i,ji)?0:1),zz)}}
+  for(let i=0;i<=GW;i++)for(const lo of[1,0]){const e=j=>lo?wk(i-1,j)&&!wk(i,j):wk(i,j)&&!wk(i-1,j);let j=0;
+   while(j<GH){if(!e(j)){j++;continue}const s0=j;while(j<GH&&e(j))j++;const xx=X0+i+(lo?.5:-.5);wallSeg(xx,Z0+s0,xx,Z0+j)}}}
+ else L.forEach((r,i)=>{const hw=.5;wallSeg(r.x0-hw,r.z0,r.x0-hw,r.z1);wallSeg(r.x1+hw,r.z0,r.x1+hw,r.z1);const prev=L[i-1],next=L[i+1];
   for(const [zz,nb] of[[r.z0-hw,prev],[r.z1+hw,next]]){if(!nb){wallSeg(r.x0-1,zz,r.x1+1,zz);continue}if(nb.x0<=r.x0)continue;wallSeg(r.x0-1,zz,nb.x0-1,zz);wallSeg(nb.x1+1,zz,r.x1+1,zz)}});
  const ceil=G('dgceil',()=>{const g=new T.PlaneGeometry(1,1);g.rotateX(Math.PI/2);return g});
- for(const r of L)put(WD,ceil,tint(d.wall,.55),(r.x0+r.x1)/2,CH,(r.z0+r.z1)/2,{sx:r.x1-r.x0+2.2,sz:r.z1-r.z0+.4,wu:3});
+ for(const r of L)put(WD,ceil,tint(d.wall,.55),(r.x0+r.x1)/2,MZ&&!r.node?CH+.02:CH,(r.z0+r.z1)/2,{sx:r.x1-r.x0+2.2,sz:r.z1-r.z0+(MZ?2.2:.4),wu:3});
  // beams across the ceiling, pillars along wide rooms
- for(const r of L){const w=r.x1-r.x0;for(let z=r.z0+3;z<r.z1-1;z+=6)put(WD,B,tint(d.deco,1.4),0,CH-.35,z,{sx:w+2,sy:.5,sz:.5,wu:2});
-  if(w>12)for(let z=r.z0+4;z<r.z1-2;z+=8)for(const s of[-1,1]){put(W,B,tint(d.wall,.9),s*(r.x1-.4),WH/2,z,{sx:1.1,sy:WH,sz:1.1,wu:4});put(D,B,tint(d.deco,1.2),s*(r.x1-.4),.3,z,{sx:1.5,sy:.6,sz:1.5,out:1});put(D,B,tint(d.deco,1.2),s*(r.x1-.4),WH-.2,z,{sx:1.4,sy:.4,sz:1.4})}}
+ for(const r of L){const w=r.x1-r.x0,cx=(r.x0+r.x1)/2;
+  if(r.hz)for(let x=r.x0+3;x<r.x1-1;x+=6)put(WD,B,tint(d.deco,1.4),x,CH-.35,r.cz,{sx:.5,sy:.5,sz:r.z1-r.z0+2,wu:2});
+  else for(let z=r.z0+3;z<r.z1-1;z+=6)put(WD,B,tint(d.deco,1.4),cx,CH-.35,z,{sx:w+2,sy:.5,sz:.5,wu:2});
+  if(w>12&&!(MZ&&r.t==='cor'))for(let z=r.z0+4;z<r.z1-2;z+=8)for(const s of[-1,1]){const px=s<0?r.x0+.4:r.x1-.4;if(nearDoor(r,px,z,5))continue;put(W,B,tint(d.wall,.9),px,WH/2,z,{sx:1.1,sy:WH,sz:1.1,wu:4});put(D,B,tint(d.deco,1.2),px,.3,z,{sx:1.5,sy:.6,sz:1.5,out:1});put(D,B,tint(d.deco,1.2),px,WH-.2,z,{sx:1.4,sy:.4,sz:1.4})}}
  // braziers / glowing things + halos
  const glowAt=(x,y,z,s,col)=>{put(GL,ico(.4),col,x,y,z,{s})};
  const brazier=(x,z)=>{put(MT,cyl(.5,.35,.9,8),tint(d.deco,1.1),x,.45,z,{out:1});put(MT,cyl(.75,.55,.3,8),tint(d.deco,1.3),x,1.05,z,{out:1});glowAt(x,1.45,z,1.1,d.acc)};
- for(const r of L){if(r.t==='cor'){glowAt(r.x0+.2,WH*.55,(r.z0+r.z1)/2,.6,d.acc);glowAt(r.x1-.2,WH*.55,(r.z0+r.z1)/2,.6,d.acc);continue}
-  const w=r.x1-r.x0;for(const s of[-1,1])brazier(s*(w/2-2.2),r.z0+3);if(r.t==='boss')for(const s of[-1,1])brazier(s*(w/2-2.2),r.z1-3)}
+ for(const r of L){if(r.t==='cor'){if(r.hz){glowAt(r.cx,WH*.55,r.z0+.2,.6,d.acc);glowAt(r.cx,WH*.55,r.z1-.2,.6,d.acc)}else if(MZ&&r.node){for(const [gx,gz] of[[r.x0+.4,r.z0+.4],[r.x1-.4,r.z1-.4]])glowAt(gx,WH*.55,gz,.6,d.acc)}
+   else{glowAt(r.x0+.2,WH*.55,(r.z0+r.z1)/2,.6,d.acc);glowAt(r.x1-.2,WH*.55,(r.z0+r.z1)/2,.6,d.acc)}continue}
+  const w=r.x1-r.x0,cx=(r.x0+r.x1)/2;for(const s of[-1,1])brazier(cx+s*(w/2-2.2),r.z0+3);if(r.t==='boss')for(const s of[-1,1])brazier(cx+s*(w/2-2.2),r.z1-3)}
  // style props
  const S=d.style,cx=(r,f)=>r.x0+(r.x1-r.x0)*f;
- for(const r of L){if(r.t==='cor')continue;const w=r.x1-r.x0,zc=(r.z0+r.z1)/2,n=r.t==='boss'?4:r.t==='start'?2:3;
-  for(let k=0;k<n;k++){const side=k%2?1:-1,x=side*(w/2-1.6-rn()*1.2),z=r.z0+4+rn()*(r.z1-r.z0-8);
+ for(const r of L){if(r.t==='cor')continue;const w=r.x1-r.x0,zc=(r.z0+r.z1)/2,rcx=(r.x0+r.x1)/2,n=r.t==='boss'?4:r.t==='start'?2:3;
+  if(r.side){put(D,ico(.8),0xe8c04a,rcx,.3,zc+4,{sy:.45,sx:1.4,out:1});put(D,cyl(.3,.3,.15,10),0xffd86a,rcx+1.4,.08,zc+5);put(D,cyl(.3,.3,.15,10),0xffd86a,rcx-1.2,.08,zc+3.2)} // v12 treasure alcove: a gold pile marks the bonus
+  for(let k=0;k<n;k++){const side=k%2?1:-1;let x=rcx+side*(w/2-1.6-rn()*1.2),z=r.z0+4+rn()*(r.z1-r.z0-8);for(let t=0;t<6&&nearDoor(r,x,z,6);t++)z=r.z0+4+rn()*(r.z1-r.z0-8);if(nearDoor(r,x,z,6))continue;
    if(S==='roots'){put(WD,B,0x6a4a2e,x,1.6,z,{sx:.6,sy:3.2,sz:2.6,out:1});for(let b=0;b<3;b++)put(D,B,[0x8a3a2a,0x2a5a8a,0x5a7a3a][b],x-side*.32,.7+b*.95,z,{sx:.2,sy:.7,sz:2.2});
     put(D,cyl(.25,.5,5,6),0x5a4028,x-side*2,2.4,z+1.5,{rz:side*.5,rx:.2,out:1});put(GL,ico(.3),0xc8f07a,x-side*2.5,.4,z-1,{sy:.6});put(D,cone(.5,.3,8),0x9fe07a,x-side*2.5,.75,z-1)}
    else if(S==='barrow'){put(D,B,0xe0d8c8,x,1.6,z,{sx:.9,sy:3.2,sz:1.4,ry:rn()*.4,out:1});put(D,cyl(.4,.5,.9,8),0xb8a888,x-side*1.8,.45,z+1,{out:1});put(D,ico(.25),0xf4ecd8,x-side*1.8,1.05,z+1)}
@@ -2392,17 +2737,22 @@ function xdBuild(d){const st=xdState(d.id);if(st.built)return;st.built=true;cons
    else if(S==='vault'){put(D,ico(.8),0xe8c04a,x,.35,z,{sy:.5,sx:1.3,out:1});put(D,cyl(.3,.3,.15,10),0xffd86a,x-side*1.4,.1,z+1);put(WD,B,0x8a2a2a,x+side*.35,WH*.55,z,{sx:.1,sy:3,sz:1.4})}
    else if(S==='citadel'){put(D,cyl(.7,.8,WH,8),0xe8e0f0,x,WH/2,z,{out:1});put(GL,ico(.35),0xb070ff,x,WH*.62,z,{s:1.2});put(WD,B,0x4a2a6a,x-side*.75,WH*.5,z,{sx:.08,sy:3.4,sz:1.2})}}
   // floor features: channels of lava / water, lanes of thorn, gold piles
-  if(r.t==='boss'||r.t==='trash'){if(S==='forge')for(const s of[-1,1])put(GL,B,0xff5a1a,s*(w/2-.6),.02,zc,{sx:.8,sy:.06,sz:r.z1-r.z0-2});
-   if(S==='drowned'){const pa={p:[],n:[],c:[],u:[]};addTo(pa,B,M4(0,.04,zc,{sx:w*.5,sy:.02,sz:(r.z1-r.z0)*.5}),0xffffff);const wm=buildMerged(pa,mt.water,false);scene.remove(wm);wm.renderOrder=1;g.add(wm)}
-   if(S==='citadel'&&r.t==='boss')put(D,B,0x4a2a6a,0,.05,zc,{sx:w*.35,sy:.04,sz:(r.z1-r.z0)*.7})}}
+  if(r.t==='boss'||r.t==='trash'){if(S==='forge')for(const s of[-1,1]){if(r.doors&&r.doors.some(q=>q.s===(s<0?'w':'e')))continue;put(GL,B,0xff5a1a,rcx+s*(w/2-.6),.02,zc,{sx:.8,sy:.06,sz:r.z1-r.z0-2})}
+   if(S==='drowned'){const pa={p:[],n:[],c:[],u:[]};addTo(pa,B,M4(rcx,.04,zc,{sx:w*.5,sy:.02,sz:(r.z1-r.z0)*.5}),0xffffff);const wm=buildMerged(pa,mt.water,false);scene.remove(wm);wm.renderOrder=1;g.add(wm)}
+   if(S==='citadel'&&r.t==='boss')put(D,B,0x4a2a6a,rcx,.05,zc,{sx:w*.35,sy:.04,sz:(r.z1-r.z0)*.7})}}
+ // v12 breadcrumbs: glowing chevrons on the floor along the main path, always pointing on toward the next boss
+ if(d.trail){const inB=(x,z)=>L.some(r=>r.t==='boss'&&x>r.x0-1&&x<r.x1+1&&z>r.z0-1&&z<r.z1+1);
+  for(let i=1;i<d.trail.length;i++){const a=d.trail[i-1],b=d.trail[i],Ln=Math.hypot(b.x-a.x,b.z-a.z),ux=(b.x-a.x)/Ln,uz=(b.z-a.z)/Ln,ang=Math.atan2(ux,uz);
+   for(let t=3;t<Ln-1.5;t+=4.5){const x=a.x+ux*t,z=a.z+uz*t;if(inB(x,z))continue;const tx=x+ux*.45,tz=z+uz*.45;
+    for(const sg of[-1,1]){const aa=ang+Math.PI+sg*.75;put(GL,B,d.acc,tx+Math.sin(aa)*.5,.025,tz+Math.cos(aa)*.5,{sx:.2,sy:.02,sz:1.05,ry:aa})}}}}
  const mk=(a,mat,shadow)=>{if(!a.p.length)return null;const m=buildMerged(a,mat,shadow);scene.remove(m);g.add(m);return m};
  const wm=mk(W,mt.wall,true);d.walls.push(wm);d.walls.push(mk(WU,mt.wall,false));const fm=mk(F,mt.floor,false);fm.receiveShadow=true;
  mk(D,mt.deco,true);mk(WD,mt.wood,true);mk(MT,mt.metal,true);mk(GL,mt.glow,false);mk(O,mt.out,false);
  // lights: one per boss room (phones: the last only)
- const bossRooms=L.filter(r=>r.t==='boss');(DGX.lowFx?bossRooms.slice(-1):bossRooms.slice(-3)).forEach(r=>{const l=new T.PointLight(d.acc,1.25,34,1.6);l.position.set(0,WH-.8,(r.z0+r.z1)/2);l.userData.xd=d.id;l.visible=false;scene.add(l);d.lights.push(l)});
- {const l=new T.PointLight(d.acc,.9,22,1.6);l.position.set(0,4,d.z0+8);l.userData.xd=d.id;l.visible=false;scene.add(l);d.lights.push(l)}
+ const bossRooms=L.filter(r=>r.t==='boss');(DGX.lowFx?bossRooms.slice(-1):bossRooms.slice(-3)).forEach(r=>{const l=new T.PointLight(d.acc,1.25,34,1.6);l.position.set((r.x0+r.x1)/2,WH-.8,(r.z0+r.z1)/2);l.userData.xd=d.id;l.visible=false;scene.add(l);d.lights.push(l)});
+ {const l=new T.PointLight(d.acc,.9,22,1.6);l.position.set(d.start.x,4,d.z0+8);l.userData.xd=d.id;l.visible=false;scene.add(l);d.lights.push(l)}
  // portals inside: exit at the start, a second exit appears when the last boss falls
- d.pIn=xdPortal(0,1.9,d.z0+1.2,0,1.6,d.acc);d.pEnd=xdPortal(0,1.9,zB-1.4,0,1.6,d.acc);d.pEnd.g.visible=false}
+ d.pIn=xdPortal(d.exit.x,1.9,d.z0+1.2,0,1.6,d.acc);d.pEnd=xdPortal(d.end.x,1.9,zB-1.4,0,1.6,d.acc);d.pEnd.g.visible=false}
 // ---- environment
 const XENV={cur:null,saved:null};
 function xdEnv(d){const id=d?d.id:null;if(XENV.cur===id)return;
@@ -2492,7 +2842,8 @@ function xdTick(dt){const d=xdCur();
  const L=u.loot||(u.loot={coins:0,items:[]});u.lootT=240;L.coins=Math.round(L.coins*(D.boss?(d.raid?4:2.2):1.6));L.items=L.items.filter(it=>it.slot==='junk'||it.slot==='mat');
  const nm=(it,ep)=>{it.name=(ep&&D.boss?D.name.replace(/^The /,'')+"'s ":d.loot+' ')+it.name.split(' ').slice(1).join(' ');return it};
  const ilv=d.lv[1]+lo+(d.raid?2:0);
- if(!D.boss){if(!u.dgAdd&&R()<(d.raid?.15:.1))L.items.push(nm(makeItem(ilv-1,R()<(d.raid?.3:.2)?2:1)))}
+ const alc=d.maze&&!u.dgAdd&&u.spawn&&xdRoom(d,u.spawn.x,u.spawn.z).side;
+ if(!D.boss){if(!u.dgAdd&&R()<(alc?.45:d.raid?.15:.1))L.items.push(nm(makeItem(ilv-1,R()<(d.raid?.3:.2)?2:1)))}
  else{const last=st.bosses.indexOf(u)===d.bosses.length-1;
   if(d.raid){L.items.push(nm(makeItem(ilv+(last?2:0),3),1),nm(makeItem(ilv,R()<.35?3:2),R()<.5));if(last)L.items.push(nm(makeItem(ilv+2,R()<.03?4:3),1))}
   else{L.items.push(nm(makeItem(ilv,R()<(last?.15:.06)?3:2),last),nm(makeItem(ilv,R()<.5?2:1)))}
@@ -2513,10 +2864,12 @@ function xdBar(d){const st=xdState(d.id);const list=st.bosses.filter(u=>u&&!u.de
  const k=xdNear();if(!k){for(const id in XD.dismissed)XD.dismissed[id]=false;if(XD.dlg)xdClose()}
  else if(!XD.dlg&&!XD.dismissed[k.d.id]&&!P.dead&&!DG.dlg)xdOpen(k.d,k.kind);
  if(d)xdBar(d)}}
-{const _dm=drawMini;drawMini=function(){const d=xdCur();if(!d)return _dm();mx.setTransform(1,0,0,1,0,0);mx.clearRect(0,0,154,154);mx.fillStyle='#1f1b18';mx.fillRect(0,0,154,154);const s=.62,oz=P.z;const X=x=>77+x*s,Z=z=>77+(z-oz)*s;
- mx.fillStyle='#8a8478';for(const r of d.rooms)mx.fillRect(X(r.x0),Z(r.z0),(r.x1-r.x0)*s,(r.z1-r.z0)*s);
+{const _dm=drawMini;drawMini=function(){const d=xdCur();if(!d)return _dm();mx.setTransform(1,0,0,1,0,0);mx.clearRect(0,0,154,154);mx.fillStyle='#1f1b18';mx.fillRect(0,0,154,154);const s=.62,ox=d.maze?P.x:0,oz=P.z;const X=x=>77+(x-ox)*s,Z=z=>77+(z-oz)*s;const xst=xdState(d.id),bDead=i=>!!(xst.bosses[i]&&xst.bosses[i].dead);
+ for(const r of d.rooms){mx.fillStyle=r.t==='boss'&&!bDead(r.boss)?'#a8655a':r.side?'#9a8a5e':'#8a8478';mx.fillRect(X(r.x0),Z(r.z0),(r.x1-r.x0)*s,(r.z1-r.z0)*s)}
+ if(d.trail){mx.strokeStyle='rgba(242,193,78,.6)';mx.lineWidth=1.5;mx.beginPath();d.trail.forEach((p,i)=>i?mx.lineTo(X(p.x),Z(p.z)):mx.moveTo(X(p.x),Z(p.z)));mx.stroke()}
+ {const nb=d.bosses.findIndex((_,i)=>!bDead(i)),br=nb>=0&&d.rooms.find(r=>r.boss===nb);if(br){mx.strokeStyle='#f2c14e';mx.lineWidth=2;mx.strokeRect(X(br.x0),Z(br.z0),(br.x1-br.x0)*s,(br.z1-br.z0)*s)}}
  for(const u of units){if(u.inst!==d.id||u.dead)continue;const b=XDM[u.dgKind]&&XDM[u.dgKind].boss;mx.fillStyle=b?'#7a1a12':'#c0392b';mx.beginPath();mx.arc(X(u.x),Z(u.z),b?4:2.5,0,7);mx.fill()}
- mx.fillStyle='#7fd6c8';mx.fillRect(X(-1.5),Z(d.exit.z)-1,3*s*2,3);if(xdState(d.id).cleared)mx.fillRect(X(-1.5),Z(d.end.z)-1,3*s*2,3);
+ mx.fillStyle='#7fd6c8';mx.fillRect(X(d.exit.x-1.5),Z(d.exit.z)-1,3*s*2,3);if(xdState(d.id).cleared)mx.fillRect(X(d.end.x-1.5),Z(d.end.z)-1,3*s*2,3);
  mx.save();mx.translate(X(P.x),Z(P.z));mx.rotate(-P.face+Math.PI);mx.fillStyle='#fff';mx.strokeStyle='#2b2320';mx.lineWidth=1.5;mx.beginPath();mx.moveTo(0,-6);mx.lineTo(4.5,5);mx.lineTo(0,2.5);mx.lineTo(-4.5,5);mx.closePath();mx.fill();mx.stroke();mx.restore()}}
 {const _gh=getH,_sh=standH;getH=function(x,z){return xdIn(x,z)?0:_gh(x,z)};standH=function(x,z){return xdIn(x,z)?0:_sh(x,z)}}
 {const _bt=blinkTo;blinkTo=function(x,z){if(!xdCur())return _bt(x,z);confetti(P.x,P.z,1,12);P.x=x;P.z=z;xdClamp(P,.5);P.y=0;confetti(P.x,P.z,1,12)}}
@@ -2613,19 +2966,39 @@ function die(src){
 function respawnPlayer(){cancelCast();P.dash=null;P.queued=null;P.buffs={};P.combo=0;P.vy=0;const c=FACTIONS[ME.fac].camp;P.x=c.x+2;P.z=c.z+2;P.y=standH(P.x,P.z);P.dead=false;P.hp=P.maxHp;P.res=CLASSES[ME.cls].res.start?P.maxRes:0;P.rig.body.rotation.x=0;P.rig.body.position.y=0;$('dead').classList.add('hide');setTarget(null);save()}
 $('rel').addEventListener('click',respawnPlayer);
 
-function animHero(rig,dt,moveAmt,phase,atk){
- const now=performance.now()*.001,sw=Math.sin(phase)*.62*moveAmt,dead=!!rig.body.rotation.x;
- rig.legL.rotation.x=sw;rig.legR.rotation.x=-sw;
- if(rig.kneeL){rig.kneeL.rotation.x=moveAmt*(.12+.85*Math.max(0,Math.cos(phase)));rig.kneeR.rotation.x=moveAmt*(.12+.85*Math.max(0,-Math.cos(phase)))}
- rig.armL.rotation.x=-sw*.8;rig.armR.rotation.x=sw*.8-atk*2;
- if(rig.elbowL){rig.elbowL.rotation.x=-.18-moveAmt*.35;rig.elbowR.rotation.x=-.18-moveAmt*.35-atk*.5+Math.max(0,atk-.6)*1.2}
- if(rig.lean)rig.lean.rotation.x=lerp(rig.lean.rotation.x,moveAmt*.1+atk*.06,Math.min(1,dt*8));
- if(!dead)rig.body.position.y=Math.abs(Math.sin(phase))*.06*moveAmt;
- const br=Math.sin(now*2.1+(rig.g.id||0))*(1-moveAmt);
- if(rig.torso&&rig.torso.userData.s){const [sx,sz]=rig.torso.userData.s;rig.torso.scale.x=sx*(1+br*.02);rig.torso.scale.z=sz*(1+br*.035)}
- if(rig.head&&!dead){rig.head.rotation.y=Math.sin(now*.45+(rig.g.id||0))*.12*(1-moveAmt);rig.head.position.y=1.85+br*.008}
- if(rig.cloak)rig.cloak.rotation.x=.06+moveAmt*.38+Math.sin(now*2.3+phase*.5)*(.03+moveAmt*.05);
- if(rig.flame)rig.flame.scale.y=1+Math.sin(phase*3+performance.now()*.02)*.15;if(rig.tail)rig.tail.rotation.y=Math.sin(performance.now()*.004)*.3;if(rig.gem)rig.gem.rotation.y+=dt*2}
+function animHero(rig,dt,moveAmt,phase,atk){ // v12: blended, frame-rate independent hero animation
+ const now=performance.now()*.001,dead=!!rig.body.rotation.x,id=(rig.g.id||0)*1.37;dt=Math.min(Math.max(dt||.016,0),.1);
+ const A=rig.A||(rig.A={mv:moveAmt||0,air:0,ly:rig.g.position.y,yaw:rig.g.rotation.y,at:0});
+ const kf=r=>1-Math.exp(-dt*r);A.mv+=((moveAmt||0)-A.mv)*kf(8);const mv=A.mv,still=1-mv;
+ // airborne (jumping or falling) from the rig's own vertical speed, blended in and out
+ const vy=(rig.g.position.y-A.ly)/Math.max(dt,1e-3);A.ly=rig.g.position.y;A.air+=(((Math.abs(vy)>2.6&&!dead)?1:0)-A.air)*kf(10);const air=A.air,gnd=1-air;
+ // eased turning (snaps on big jumps like teleports)
+ {let d=rig.g.rotation.y-A.yaw;d=Math.atan2(Math.sin(d),Math.cos(d));if(Math.abs(d)>2.4)A.yaw=rig.g.rotation.y;else A.yaw+=d*kf(16);rig.g.rotation.y=A.yaw}
+ A.at+=((atk||0)-A.at)*kf(22);const at=A.at;
+ const s=Math.sin(phase),c=Math.cos(phase),br=Math.sin(now*2.1+id);
+ // legs: swing, knee bends on the forward swing, tuck in the air
+ const la=.64*mv;rig.legL.rotation.x=s*la*gnd-air*.55;rig.legR.rotation.x=-s*la*gnd+air*.3;
+ if(rig.kneeL){rig.kneeL.rotation.x=(mv*(.12+.95*Math.max(0,c)))*gnd+air*1.05+still*.03;rig.kneeR.rotation.x=(mv*(.12+.95*Math.max(0,-c)))*gnd+air*.55+still*.03}
+ // arms: counter-swing, relaxed idle sway, out to the sides in the air, attack swing on the right
+ const isw=Math.sin(now*1.3+id)*.045*still;
+ rig.armL.rotation.x=(-s*.72*mv+isw)*gnd-air*1.15;rig.armR.rotation.x=(s*.72*mv-isw)*gnd-air*.95-at*2.05;
+ rig.armL.rotation.z=-.07-.03*still-air*.45;rig.armR.rotation.z=.07+.03*still+air*.45-at*.15;
+ if(rig.elbowL){rig.elbowL.rotation.x=-.2-mv*.42-Math.max(0,s)*.25*mv-air*.35;rig.elbowR.rotation.x=-.2-mv*.42-Math.max(0,-s)*.25*mv-air*.3-at*.55+Math.max(0,at-.6)*1.3}
+ if(!dead){
+  // shoulders counter-rotate against the hips; hips sway and roll; a soft bob on each step; breathing and weight shift at rest
+  rig.body.rotation.y=-s*.11*mv;rig.body.rotation.z=s*.03*mv+Math.sin(now*.55+id)*.018*still;
+  rig.legL.rotation.y=rig.legR.rotation.y=s*.11*mv;
+  rig.body.position.y=(Math.abs(s)*.07*mv-.025*mv)*gnd+air*.04+br*.004*still}
+ if(rig.lean){rig.lean.rotation.x+=(mv*.12+at*.07-air*.06-rig.lean.rotation.x)*kf(8);rig.lean.rotation.y+=(-at*.32-rig.lean.rotation.y)*kf(14)}
+ if(rig.torso&&rig.torso.userData.s){const [sx,sz]=rig.torso.userData.s;rig.torso.scale.x=sx*(1+br*.022*still);rig.torso.scale.z=sz*(1+br*.04*still)}
+ if(rig.head&&!dead){const look=Math.sin(now*.45+id)*.14*still+Math.sin(now*.17+id*2)*.08*still;
+  rig.head.rotation.y=look-rig.body.rotation.y*.8;rig.head.rotation.x=-Math.abs(s)*.04*mv+air*.08;if(A.hy0==null)A.hy0=rig.head.position.y;rig.head.position.y=A.hy0+br*.009*still-Math.abs(c)*.012*mv}
+ if(rig.cloak){const cx=.07+mv*.42+air*.45+Math.sin(now*2.3+phase*.5)*(.03+mv*.05);rig.cloak.rotation.x+=(cx-rig.cloak.rotation.x)*kf(10);
+  const lo=rig.cloak.userData.lo;if(lo)lo.rotation.x+=((.05+mv*.32+air*.3+Math.sin(now*3.1+phase*.5+.9)*(.04+mv*.07))-lo.rotation.x)*kf(7)}
+ if(rig.tab){const tx=-Math.abs(s)*.28*mv-air*.35+Math.sin(now*1.9+id)*.03;rig.tab.rotation.x+=(tx-rig.tab.rotation.x)*kf(12)}
+ if(rig.flame)rig.flame.scale.y=1+Math.sin(phase*3+now*20)*.15;
+ if(rig.tail){rig.tail.rotation.y=Math.sin(now*(mv>.5?6:3.2)+id)*(.25+.15*mv);rig.tail.rotation.z=Math.sin(now*2.1+id)*.08}
+ if(rig.gem)rig.gem.rotation.y+=dt*2}
 function animBeast(rig,moveAmt,phase,atk){const t=performance.now()*.001,sd=rig.seed||0,Gt=rig.gait,L=rig.legs,mv=moveAmt;
  for(let i=0;i<L.length;i++){const l=L[i],u=l.userData||{};
   const off=Gt==='trot'?(i===1||i===2?Math.PI:0):Gt==='tripod'?((((i%3)%2===0)===(i<3))?0:Math.PI):Gt==='alt'?(i%2?Math.PI:0):(i%2?Math.PI:0)+(i>2?1:0);
@@ -2704,7 +3077,7 @@ function updateUnits(dt){
  const fade=1-(RACE[ME.race].fade||0);
  for(const u of units){
   if(!u.dead&&u.state==='idle'&&(Math.abs(u.x-P.x)>95||Math.abs(u.z-P.z)>95)){if(!u.culled){u.culled=1;scene.remove(u.obj);u.plate.style.display='none'}continue}else if(u.culled){u.culled=0;scene.add(u.obj)}
-  if(u.dead){u.deadT+=dt;if(lootKeep(u,dt))u.deadT=Math.min(u.deadT,3);const b=u.rig.body;if(u.deadT<.5)b.rotation.z=u.deadT/.5*Math.PI/2;else if(u.deadT>3){const s=Math.max(0,1-(u.deadT-3));b.scale.setScalar(s*(u.rig.s0||(u.rig.s0=b.scale.x/Math.max(s,1e-3)))) }
+  if(u.dead){u.deadT+=dt;if(lootKeep(u,dt))u.deadT=Math.min(u.deadT,3);const b=u.rig.body;u.rig._deadRoll=1;if(u.deadT<.6){const k=u.deadT/.6;b.rotation.z=(1-Math.pow(1-k,3))*Math.PI/2*(1+Math.sin(k*Math.PI)*.08)}else if(u.deadT>3){const s=Math.max(0,1-(u.deadT-3));b.scale.setScalar(s*(u.rig.s0||(u.rig.s0=b.scale.x/Math.max(s,1e-3)))) }
    if(u.deadT>4)u.obj.visible=false;
    if(!hasLoot(u))u.respawn-=dt;if(u.respawn<=0){u.dead=false;u.state='idle';u.x=u.spawn.x;u.z=u.spawn.z;u.hp=u.maxHp;u.stunT=u.rootT=u.slowT=u.markT=u.burnT=0;u.obj.visible=true;b.rotation.z=0;if(u.rig.s0)b.scale.setScalar(u.rig.s0);u.plate.style.display='';confetti(u.x,u.z,1,10)}
    continue}
@@ -2754,7 +3127,7 @@ function updateHud(dt){
  $('pRes').style.width=(P.res/P.maxRes*100)+'%';$('pResT').textContent=Math.floor(P.res)+' '+C.res.name;
  if(C.combo){if(C.combo.bar){const gb=$('glowB');if(gb)gb.style.width=P.combo+'%'}else{const ps=$('pCombo').children;for(let i=0;i<ps.length;i++)ps[i].classList.toggle('on',i<Math.floor(P.combo))}}
  $('pLv').textContent=P.level;
- const bn={shield:'Shield Fold',firm:'Stand Firm',ward:'Ward',unfold:'Unfolded',hot:'Warm Glow',bloom:'Bloom',veil:'Erased',pswift:'Swiftness',piron:'Ironbark',pfury:'Fury',pwis:'Wisdom'};
+ const bn={shield:'Shield Fold',firm:'Stand Firm',ward:'Ward',unfold:'Unfolded',hot:'Warm Glow',bloom:'Bloom',tguard:'Guarded',tamb:'Ambush',veil:'Erased',pswift:'Swiftness',piron:'Ironbark',pfury:'Fury',pwis:'Wisdom',mpois:'Poisoned',mbleed:'Bleeding',mroot:'Webbed',mslow:'Chilled',mfear:'Terrified',mdaze:'Dazed'};
  const pbs=Object.keys(P.buffs).map(k=>`<span>${bn[k]} ${Math.ceil(P.buffs[k].t)}s</span>`).join('');if(pbs!==hudPB){hudPB=pbs;$('pBuf').innerHTML=pbs}
  const t=P.target;if(t){const tFr=!isHostile(t);$('tName').textContent=t.name+(t.elite&&!(t.npc&&tFr)?' (elite)':'');$('tName').style.color=tFr?'#2c6a20':'#a3261c';$('tLv').textContent=t.level;$('tHp').style.background=tFr?'#3d8a2f':'#c0392b';$('tHp').style.width=(Math.max(0,t.hp)/t.maxHp*100)+'%';$('tHpT').textContent=t.dead?'Dead':Math.ceil(t.hp)+' / '+t.maxHp;
   const tb=[];if(t.stunT>0)tb.push(t.crumple?'Crumpled':t.stunBreak?'Dazed':'Stunned');if(t.rootT>0)tb.push('Rooted');if(t.slowT>0)tb.push('Slowed');if(t.markT>0)tb.push('Marked');if(t.burnT>0)tb.push('Burning');const tbs=tb.map(s=>`<span>${s}</span>`).join('');if(tbs!==hudTB){hudTB=tbs;$('tBuf').innerHTML=tbs}}
@@ -2848,7 +3221,8 @@ function mpPeers(ch){
   rp.h=h;rp.name=h.name;rp.level=h.level;rp.hp=h.hp;rp.dead=h.dead;rp.faction=h.fac;
   if(!wasDead&&h.dead&&h.fac!==ME.fac&&rp.lastHitByMe&&performance.now()-rp.lastHitByMe<6000&&mode==='game'){rp.lastHitByMe=0;P.honor=(P.honor|0)+1;log('You defeated '+esc(h.name)+'. Honor: '+P.honor+'.','lg-q');toast('Victory','+1 honor');save()}
   pvpIntake(rp,pr.hits);if(typeof ptIntake==='function')ptIntake(rp,pr);
-  const c=pr.chat;if(c&&typeof c==='object'&&+c.t>rp.chatT&&typeof c.msg==='string'){rp.chatT=+c.t;const m=mpS(c.msg,120).trim();if(m){mpBubble(rp,m);log('<b>['+esc(h.name)+']</b>: '+esc(m),'')}}
+  const c=pr.chat;if(c&&typeof c==='object'&&+c.t>rp.chatT&&typeof c.msg==='string'){rp.chatT=+c.t;const m=mpS(c.msg,120).trim();const ch=c.ch==='w'||c.ch==='p'?c.ch:'s';
+   if(m&&(ch==='w'||(ch==='p'?typeof ptIsMember==='function'&&ptIsMember(rp.peer):!P.inst&&!h.inst&&Math.hypot(h.x-P.x,h.z-P.z)<60||(P.inst&&h.inst===P.inst)))){if(ch!=='w')mpBubble(rp,m);chatLine(ch,h.name,m,h.fac)}}
   const e=pr.emote;if(e&&typeof e==='object'&&+e.t>rp.emoteT&&MP_EMOTES[e.kind]){rp.emoteT=+e.t;rp.emK=e.kind;rp.emT=3;mpBubble(rp,'*'+MP_EMOTES[e.kind].txt+'*')}
   const g=pr.gift;if(g&&typeof g==='object'&&g.to===MP.me&&typeof g.id==='string'&&g.id.length<40&&!MP.seenGift.has(g.id)&&Date.now()-(+g.t||0)<60000){
    MP.seenGift.add(g.id);const it=mpItem(g.item);if(it){MP.offers.push({from:rp,id:g.id,item:it,t:performance.now()});mpShowOffer()}}
@@ -2857,7 +3231,14 @@ function mpPeers(ch){
 const MP_EMOTES={wave:{txt:'waves',lbl:'Wave'},cheer:{txt:'cheers',lbl:'Cheer'},dance:{txt:'dances',lbl:'Dance'},bow:{txt:'bows',lbl:'Bow'}};
 function mpEmote(k){if(!MP.room||mode!=='game')return;MP.emoteK=k;MP.emoteT=3;MP.room.presence({emote:{t:Date.now(),kind:k}}).catch(()=>{});mpBubble(MP_SELF,'*'+MP_EMOTES[k].txt+'*')}
 const MP_SELF={};
-function mpSay(msg){msg=mpS(msg,120).trim();if(!msg||!MP.room)return;MP.room.presence({chat:{t:Date.now(),msg}}).catch(()=>{});mpBubble(MP_SELF,msg);log('<b>['+esc(ME.name)+']</b>: '+esc(msg),'')}
+// ---- v12 chat: channels and colours that no other log line uses ----
+// [Say] nearby players (60 yd), [World] everyone in the realm, [Party] your party. /s /w /p switch the sticky channel.
+const CHAT={ch:localStorage.getItem('inkfold.chatch')||'s',last:0};if(!/^[swp]$/.test(CHAT.ch))CHAT.ch='s';
+const CHN={s:'Say',w:'World',p:'Party'};
+function chatLine(ch,name,msg,fac){log('<span class="ctag">['+CHN[ch]+']</span> <b class="cnm">'+esc(name)+':</b> '+esc(msg),'lg-c'+ch)}
+function chatSetCh(ch){CHAT.ch=ch;localStorage.setItem('inkfold.chatch',ch);const i=$('mpChatIn');if(i)i.placeholder='['+CHN[ch]+'] type a message · /s say · /w world · /p party';log('Chat channel: '+CHN[ch]+'.','lg-sys')}
+function mpSay(msg){msg=mpS(msg,120).trim();if(!msg||!MP.room)return;const ch=CHAT.ch;const now=Date.now();if(now-CHAT.last<1200){err('Slow down a little');return}CHAT.last=now;
+ MP.room.presence({chat:{t:now,msg,ch}}).catch(()=>{});if(ch!=='w')mpBubble(MP_SELF,msg);chatLine(ch,ME.name,msg)}
 function mpOpenChat(){if(!MP.room||mode!=='game')return;$('mpSoc').classList.add('hide');$('mpChat').classList.remove('hide');const i=$('mpChatIn');i.value='';i.focus()}
 function mpCloseChat(){$('mpChat').classList.add('hide');$('mpChatIn').blur();mpSoc()}
 $('mpChatIn').addEventListener('keydown',e=>{if(e.key==='Enter'){mpSay(e.target.value);mpCloseChat();e.preventDefault()}else if(e.key==='Escape'){mpCloseChat();e.preventDefault()}e.stopPropagation()});
@@ -3327,6 +3708,9 @@ if(typeof dgSpawnAll==='function'){const _sa=dgSpawnAll;dgSpawnAll=function(...a
   else if(c==='kick'){const r=find();if(!r||!ptIsMember(r.peer))return err('They are not in your party');if(PT.lead!==MP.me)return err('Only the leader can remove players');ptKick(r)}
   else if(c==='leave')ptLeave();
   else log('Party commands: /invite name, /kick name, /leave.','lg-sys')}
+ {const _sayC=mpSay;mpSay=function(msg){const m=typeof msg==='string'?msg.trim():'';const r=/^\/(s|say|w|world|p|party)(?:\s+([\s\S]*))?$/i.exec(m);
+  if(!r)return _sayC(msg);const ch=r[1][0].toLowerCase();if(ch==='p'&&!(typeof partySize==='function'&&partySize()>1)){err('You are not in a party');return}
+  if(ch!==CHAT.ch)chatSetCh(ch);if(r[2]&&r[2].trim())_sayC(r[2])}}
  const _mt=mpTick;mpTick=function(dt){_mt(dt);if(!MP.room||mode!=='game'){if(!ptFW.classList.contains('hide'))ptFW.classList.add('hide');return}
   PT.frT-=dt;if(PT.frT<=0){PT.frT=.25;ptUpkeep(.25);ptFrames(false)}ptRollTick()};
  const _sc=showCreate;showCreate=function(s){ptSolo();PT.inv=null;PT.invs.length=0;ptInvW.classList.add('hide');ptRollW.classList.add('hide');PT.rollUI=null;PT.roll=null;return _sc(s)};
@@ -3351,7 +3735,7 @@ const ZQ={
   {title:'Embers Underfoot',kind:'kill',mob:'emberbeetle',need:8,xp:9900,coin:450,text:'Ember beetles roll hot coals across the terraces and set the paper grass alight. Stamp out 8 of them.',where:'Terraces of Ashfold Highlands'},
   {title:'Ash-hound Collars',kind:'collect',mob:'ashhound',item:'Singed collar',need:6,drop:.65,xp:11500,coin:540,text:'Someone has been collaring ash hounds and setting them loose on travellers. Bring back 6 Singed collars so we can find out whose mark is on them.',where:'Ridges of Ashfold Highlands'},
   {title:'The Cinder Colossus',kind:'kill',mob:'colossus',need:1,xp:16500,coin:780,choose:3,rar:3,text:'A walking bonfire of folded slate has woken in the north-east of the highlands. It is an elite. Put it out and choose an epic reward.',where:'North-east of the highlands'}]}};
-const NEXTZ={vale:'Level up in Westwold Woods (3 to 8), Southfold Downs (5 to 10) and Mossgrave Hollows (8 to 14), then travel north to Inkmarsh Fens (levels 10 to 16).',fens:'Hunt in Thornpage Wilds (14 to 22), then travel east to Ashfold Highlands (levels 20 to 30).',ash:'The far zones are open for hunting: Cinderreach (28 to 40) and the Gilded Barrens (38 to 50).'};
+const NEXTZ={vale:'Level up in Westwold Woods (7 to 11), Southfold Downs (9 to 13) and Mossgrave Hollows (11 to 15), then travel north to Inkmarsh Fens (levels 13 to 18).',fens:'Hunt in Thornpage Wilds (17 to 23), then travel east to Ashfold Highlands (levels 22 to 30).',ash:'The far zones are open for hunting: Cinderreach (28 to 40) and the Gilded Barrens (38 to 50).'};
 
 /* ---- v9b: zone quests for the eight rim lands (two outposts each, one per faction) ---- */
 {const xpN=l=>l<=15?140*l+40*l*l:11100+(l-15)*1200;
@@ -3549,18 +3933,12 @@ const NEXTZ={vale:'Level up in Westwold Woods (3 to 8), Southfold Downs (5 to 10
   // signposts at this zone's inner passes, pointing to the neighbour
   for(const [di,dj,px,pz] of[[0,-1,cx+20,cz-120],[0,1,cx+20,cz+120],[1,0,cx+120,cz-30],[-1,0,cx-120,cz-30]]){const nb=ZMAP[(Z.i+di)+','+(Z.j+dj)];if(!nb||nb.start)continue;
    const x=px-di*16+(dj?5:0),z=pz-dj*16+(di?5:0),y=getH(x,z);prop(cyl(.12,.15,3.2,5),0x6a4a2a,x,y+1.6,z);colliders.push({x,z,r:.35});
-   const c=document.createElement('canvas');c.width=256;c.height=96;const g=c.getContext('2d');g.fillStyle='#e8d8b4';g.fillRect(0,0,256,96);g.strokeStyle='#2b2320';g.lineWidth=8;g.strokeRect(4,4,248,88);g.fillStyle='#2b2320';g.textAlign='center';
-   g.font='800 30px Grandstander, Nunito, sans-serif';g.fillText((di>0?'→ ':di<0?'← ':dj<0?'↑ ':'↓ ')+nb.name,128,44,236);g.font='700 22px Nunito, sans-serif';g.fillText('Levels '+nb.lv[0]+' to '+nb.lv[1],128,76);
-   const m=new T.Mesh(new T.PlaneGeometry(2.6,1),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),fog:true}));m.position.set(x,y+2.7,z);m.rotation.y=Math.atan2(-di,-dj);scene.add(m);
-   const bk=new T.Mesh(new T.PlaneGeometry(2.7,1.1),new T.MeshBasicMaterial({color:0x6a4a2a}));bk.position.set(x-(-di)*.03,y+2.7,z-(-dj)*.03);bk.rotation.y=Math.atan2(di,dj);scene.add(bk);SIGNS.push(m,bk)}
+   SIGNS.push(inkSignBoard([[(di>0?'→ ':di<0?'← ':dj<0?'↑ ':'↓ ')+nb.name,58,800],['Levels '+nb.lv[0]+' to '+nb.lv[1],42,700]],x,y,z,Math.atan2(-di,-dj),3.2))}
   const a=buildMerged(PR,pmat,true),b=buildMerged(PO,omat,false);ZPROPS.push({m:[a,b],x0:cx-ZS/2,x1:cx+ZS/2,z0:cz-ZS/2,z1:cz+ZS/2})}
  // signs on the vale side of its four passes
  rand=mulberry(4242);clearAcc();
  for(const [di,dj,px,pz] of[[0,-1,20,-120],[0,1,20,120],[1,0,120,-30],[-1,0,-120,-30]]){const nb=ZMAP[di+','+dj];const x=px-di*16+(dj?5:0),z=pz-dj*16+(di?5:0),y=getH(x,z);prop(cyl(.12,.15,3.2,5),0x6a4a2a,x,y+1.6,z);colliders.push({x,z,r:.35});
-  const c=document.createElement('canvas');c.width=256;c.height=96;const g=c.getContext('2d');g.fillStyle='#e8d8b4';g.fillRect(0,0,256,96);g.strokeStyle='#2b2320';g.lineWidth=8;g.strokeRect(4,4,248,88);g.fillStyle='#2b2320';g.textAlign='center';
-  g.font='800 30px Grandstander, Nunito, sans-serif';g.fillText((di>0?'→ ':di<0?'← ':dj<0?'↑ ':'↓ ')+nb.name,128,44,236);g.font='700 22px Nunito, sans-serif';g.fillText('Levels '+nb.lv[0]+' to '+nb.lv[1],128,76);
-  const m=new T.Mesh(new T.PlaneGeometry(2.6,1),new T.MeshBasicMaterial({map:new T.CanvasTexture(c)}));m.position.set(x,y+2.7,z);m.rotation.y=Math.atan2(-di,-dj);scene.add(m);
-  const bk=new T.Mesh(new T.PlaneGeometry(2.7,1.1),new T.MeshBasicMaterial({color:0x6a4a2a}));bk.position.set(x+di*.03,y+2.7,z+dj*.03);bk.rotation.y=Math.atan2(di,dj);scene.add(bk);SIGNS.push(m,bk)}
+  SIGNS.push(inkSignBoard([[(di>0?'→ ':di<0?'← ':dj<0?'↑ ':'↓ ')+nb.name,58,800],['Levels '+nb.lv[0]+' to '+nb.lv[1],42,700]],x,y,z,Math.atan2(-di,-dj),3.2))}
  {const a=buildMerged(PR,pmat,true),b=buildMerged(PO,omat,false);ZPROPS.push({m:[a,b],x0:-ZS/2,x1:ZS/2,z0:-ZS/2,z1:ZS/2})}
  clearAcc();
 
@@ -3571,7 +3949,7 @@ const NEXTZ={vale:'Level up in Westwold Woods (3 to 8), Southfold Downs (5 to 10
  for(const Z of ZONES){const L=SPAWN[Z.id];if(!L)continue;const cx=Z.i*ZS,cz=Z.j*ZS;
   for(const [kind,cnt,,] of L){const ki=L.findIndex(e=>e[0]===kind),span=Z.lv[1]-Z.lv[0],l0=Z.lv[0]+(ki?Math.floor(span/3):0),l1=ki?Z.lv[1]:Z.lv[1]-Math.ceil(span/3);let n=0;for(let t=0;t<400&&n<cnt;t++){const x=cx+(rand()*2-1)*90,z=cz+(rand()*2-1)*90;if(!freeAt(x,z,8))continue;if(Math.hypot(x-cx-20,z-cz+120)<18||Math.hypot(x-cx-20,z-cz-120)<18)continue;if(units.some(u=>Math.hypot(u.x-x,u.z-z)<7))continue;mobAt(kind,x,z,l0+n%(l1-l0+1));n++}}}
  const dry=(x0,z0)=>{for(let r=0;r<40;r+=2)for(let a=0;a<6.28;a+=.5){const x=x0+Math.sin(a)*r,z=z0+Math.cos(a)*r;if(!inWater(x,z)&&getH(x,z)<6)return[x,z]}return[x0,z0]};
- {const [x,z]=dry(-70,-290);mobAt('mirejaw',x,z,16)}
+ {const [x,z]=dry(-70,-290);mobAt('mirejaw',x,z,18)}
  {const [x,z]=dry(300,-70);mobAt('colossus',x,z,30)}
  // ---- v8: every zone has its own mob kinds (3 per zone + 1 rare named elite) ----
  const z8=(o)=>{const g=new T.Group(),body=new T.Group();g.add(body);body.scale.setScalar(o.s||1);return{g,body,legs:[],seed:rand()*9,v8:1}};
@@ -3782,9 +4160,41 @@ const NEXTZ={vale:'Level up in Westwold Woods (3 to 8), Southfold Downs (5 to 10
    coast:[['shorecrab',7],['gull',7],['deckhand',7]],storm:[['cragspider',7],['stormkite',7],['thunderram',6]],canyon:[['mesastalker',7],['mesascorp',7],['redgolem',6]],
    bone:[['bonestrider',7],['ossbeetle',7],['sandwraith',7]],blight:[['blighthound',7],['inkwraith',7],['voidslug',6]]});
   Object.assign(ELITE8,{tundra:'rimeking',jungle:'canopycroc',crystal:'prismwyrm',coast:'saltjaw',storm:'stormwarden',canyon:'grandram',bone:'ribcolossus',blight:'unwritten'})}
+ // ---- v12: one new creature per land (open world), plus builder hooks the dungeon additions reuse ----
+ const fox=o=>{const r=beast(o);part(ico(.15),0xf4ece0,r.tail,0,-.12,-.8,false);part(box(.3,.26,.2),0xf4ece0,r.trunk,0,.98,.66,false);return r};
+ const hare=o=>{const r=beast(o);for(const s of[-1,1]){const e=part(box(.09,.5,.05),o.col,r.head,.09*s,.45,-.1);e.rotation.z=-.12*s;e.rotation.x=-.25;part(box(.05,.36,.02),0xe8b0a0,r.head,.09*s,.43,-.07,false).rotation.set(-.25,0,-.12*s)}part(ico(.16),0xf6f0e2,r.tail,0,-.1,-.1,false);return r};
+ const bonehound=o=>{const r=beast(o);for(let i=0;i<4;i++)for(const s of[-1,1]){const b=part(box(.04,.36,.07),0x5a4a3a,r.trunk,.28*s,1.08,.4-i*.2,false);b.rotation.z=.15*s}part(cone(.06,.22,4),0xf0e8d4,r.head,0,.24,.05,false);return r};
+ window.ZBLD={beast,beetle,boar,stag,ram,spider,golem,flyer,toad,scorpion,imp,serpent,slime,mossSlug,sporecap,croc};
+ {const NM={speed:5.6,aggro:10,reach:2.4,radius:1,atk:2.1};
+  Object.assign(MOBS,{
+   ribbonfox:{name:'Ribbon Fox',build:()=>fox({col:0xd8743a,col2:0x3a2418,eye:0x2b2320,s:.78}),speed:7.2,aggro:9,reach:2,radius:.8,atk:1.6,hpK:.8,dmgK:.85,role:'fast'},
+   grovesprite:Object.assign({name:'Grove Sprite',build:()=>flyer({col:0x5e8f4a,col2:0x3a5a2e,wing:0xc8f07a,moth:1,glow:0xe0f8a0,eye:0xe0f8a0,h:1.8}),radius:.8,plateH:3,proj:'spore',role:'caster'},SPIT),
+   hedgehare:Object.assign({name:'Hedge Hare',build:()=>hare({col:0xb8956a,col2:0x7a5e40,eye:0x2b2320,s:.6}),aggro:9,reach:1.9,radius:.7,role:'fast'},SKIT),
+   gravenewt:Object.assign({name:'Grave Newt',build:()=>toad({col:0x4a6a5a,col2:0x2a3e34,eye:0xbfe6a0,s:.85})},NM,{speed:5.2,hpK:1.1,role:'support'}),
+   marsheel:Object.assign({name:'Marsh Eel',build:()=>serpent({col:0x3e4e3a,col2:0x6a7a4a,spine:0x2e3a2a,eye:0xf2d04e,s:1.1}),aggro:11,reach:2.4,radius:1,role:'fast'},SKIT),
+   briarboar:Object.assign({name:'Briar Boar',build:()=>boar({col:0x5a4a32,col2:0x3a4e26,eye:0xe0582a,s:1.12}),aggro:9,reach:2.6,role:'brute'},BRUTE),
+   slaggolem:Object.assign({name:'Slag Golem',build:()=>golem({col:0x4a3e3a,col2:0x2a2222,acc:0xf6a23c,eye:0xf6a23c,s:.95}),aggro:10,reach:2.8,plateH:3.3,role:'brute'},BRUTE),
+   magmatoad:Object.assign({name:'Magma Toad',build:()=>toad({col:0x6a2a1e,col2:0x2e1e1a,eye:0xffd36b,s:1.1}),radius:1,proj:'ember',role:'spitter'},SPIT),
+   dunefox:Object.assign({name:'Dune Fox',build:()=>fox({col:0xe0b878,col2:0x8a6a44,eye:0x2f6fb0,s:.82}),aggro:11,reach:2.1,radius:.8,role:'fast'},SKIT),
+   frostmoth:Object.assign({name:'Frost Moth',build:()=>flyer({col:0xd8e8f2,col2:0x7aa8c4,wing:0xe8f6ff,moth:1,glow:0x7fd6e8,eye:0x7fd6e8,h:2}),radius:.9,plateH:3.2,proj:'light',role:'caster'},SPIT),
+   canopyspider:Object.assign({name:'Canopy Spider',build:()=>spider({col:0x2e6a2a,col2:0x1a3a1a,eye:0xf2d04e,mark:0xd04a8a,leg:1.3}),aggro:11,reach:2.2,radius:.9,role:'fast'},SKIT),
+   crystalbeetle:Object.assign({name:'Crystal Beetle',build:()=>beetle({col:0x8a7ac8,col2:0x3a2e5a,eye:0xbff0f8,s:1.3}),aggro:10,reach:2.6,role:'brute'},BRUTE),
+   brineslime:Object.assign({name:'Brine Slime',build:()=>slime({col:0x6ab8c8,col2:0x2e7a8a,eye:0x2b2320})},NM,{speed:4.6,hpK:1.15,role:'support'}),
+   thunderhawk:Object.assign({name:'Thunder Hawk',build:()=>flyer({col:0x3a3e48,col2:0x1e2028,wing:0x5a6070,glow:0xf2e86a,beak:0xf2e86a,eye:0xf2e86a,h:2.3}),radius:.9,plateH:3.4,proj:'light',role:'spitter'},SPIT),
+   canyonboar:Object.assign({name:'Canyon Boar',build:()=>boar({col:0xa0543a,col2:0x5a2a1a,eye:0xf2d04e,s:1.15}),aggro:9,reach:2.6,role:'brute'},BRUTE),
+   bonehound:Object.assign({name:'Bone Hound',build:()=>bonehound({col:0xf0e8d4,col2:0x9a8a6a,eye:0xe0582a,s:.95})},NM,{speed:6.8,role:'fast'}),
+   voidmoth:Object.assign({name:'Void Moth',build:()=>flyer({col:0x3a2e48,col2:0x1e1828,wing:0x6a3a9a,moth:1,glow:0xd08af0,eye:0xd08af0,h:2.1}),radius:.9,plateH:3.3,proj:'goo',role:'caster'},SPIT)});
+  Object.assign(JUNK,{ribbonfox:['Ribbon tail','Russet tuft'],grovesprite:['Leaf-green wing dust'],hedgehare:['Soft ear fold','Hedge burr'],gravenewt:['Mossy newt tail'],marsheel:['Slick eel scale'],
+   briarboar:['Thorny bristle','Tusk chip'],slaggolem:['Cooling slag lump'],magmatoad:['Charred wart'],dunefox:['Sandy pelt tuft'],frostmoth:['Frosted wing scale'],canopyspider:['Leafy silk'],
+   crystalbeetle:['Crystal shell shard'],brineslime:['Salty jelly'],thunderhawk:['Crackling feather'],canyonboar:['Red bristle'],bonehound:['Knucklebone'],voidmoth:['Void wing dust']});
+  const add=(z,e)=>{if(SPAWN8[z])SPAWN8[z].push(e)};
+  SPAWN8.vale=[['boar',4,1],['ribbonfox',4,2]];SPAWN8.fens=[['bogtoad',7,2],['marsheel',5,1]];SPAWN8.ash=[['sootimp',7,2],['slaggolem',5,3]];
+  [['west','grovesprite'],['south','hedgehare'],['moss','gravenewt'],['thorn','briarboar'],['cinder','magmatoad'],['gild','dunefox'],['tundra','frostmoth'],['jungle','canopyspider'],
+   ['crystal','crystalbeetle'],['coast','brineslime'],['storm','thunderhawk'],['canyon','canyonboar'],['bone','bonehound'],['blight','voidmoth']].forEach(([z,k])=>{const L=SPAWN8[z];if(!L)return;
+   let big=L[0];for(const e of L)if(e[1]>big[1])big=e;big[1]-=2;add(z,[k,5])})}
  rand=mulberry(8080);
  for(const Z of ZONES){const L=SPAWN8[Z.id];if(!L)continue;const cx=Z.i*ZS,cz=Z.j*ZS,span=Z.lv[1]-Z.lv[0];
-  L.forEach(([kind,cnt],ki0)=>{const ki=L.length===1?(Z.id==='vale'?1:2):ki0;const l0=Z.lv[0]+Math.floor(span*ki/4),l1=Math.max(l0,Z.lv[0]+Math.floor(span*(ki+2)/4));let n=0;
+  L.forEach(([kind,cnt,kx],ki0)=>{const ki=kx!=null?kx:L.length===1?(Z.id==='vale'?1:2):ki0;const l0=Math.min(Z.lv[1],Z.lv[0]+Math.floor(span*ki/4)),l1=Math.min(Z.lv[1],Math.max(l0,Z.lv[0]+Math.floor(span*(ki+2)/4)));let n=0;
    for(let t=0;t<500&&n<cnt;t++){const x=cx+(rand()*2-1)*92,z=cz+(rand()*2-1)*92;if(!freeAt(x,z,8)||!campOk(x,z,Z.id==='vale'?34:14)||!clearOk(x,z))continue;if(Math.hypot(x-cx-20,z-cz+120)<18||Math.hypot(x-cx-20,z-cz-120)<18)continue;if(Math.hypot(x-DUNGEON.x,z-DUNGEON.z)<14)continue;if(units.some(u=>Math.hypot(u.x-x,u.z-z)<7))continue;mobAt(kind,x,z,l0+n%(l1-l0+1));n++}})}
  for(const zid in ELITE8){const Z=ZONES.find(z=>z.id===zid);if(!Z)continue;const cx=Z.i*ZS,cz=Z.j*ZS;let sp=null;
   for(let t=0;t<300&&!sp;t++){const a=rand()*6.28,r=45+rand()*40,x=cx+Math.sin(a)*r,z=cz+Math.cos(a)*r;if(freeAt(x,z,10)&&campOk(x,z)&&clearOk(x,z,3)&&getH(x,z)<8&&!units.some(u=>Math.hypot(u.x-x,u.z-z)<9))sp=[x,z]}
@@ -4392,10 +4802,7 @@ const VILLAGES=[];
  const clearPR=()=>{for(const a of[PR,PO])for(const k in a)a[k].length=0};
  const cornerMin=(x,z,r)=>{let lo=1e9,hi=-1e9;for(const [a,b] of[[0,0],[r,r],[-r,r],[r,-r],[-r,-r],[r,0],[-r,0],[0,r],[0,-r]]){const h=getH(x+a,z+b);lo=Math.min(lo,h);hi=Math.max(hi,h)}return[lo,hi]};
  const clearOf=(x,z,pad)=>!colliders.some(c=>Math.hypot(c.x-x,c.z-z)<(c.r||1)+pad);
- function signMesh(name,x,y,z,ry,V){const c=document.createElement('canvas');c.width=256;c.height=80;const g=c.getContext('2d');g.fillStyle='#e8d8b4';g.fillRect(0,0,256,80);g.strokeStyle='#2b2320';g.lineWidth=8;g.strokeRect(4,4,248,72);
-  g.fillStyle='#2b2320';g.textAlign='center';g.font='800 32px Grandstander, Nunito, sans-serif';g.fillText(name,128,52,232);
-  const m=new T.Mesh(new T.PlaneGeometry(2.6,.82),new T.MeshBasicMaterial({map:new T.CanvasTexture(c)}));m.position.set(x,y,z);m.rotation.y=ry;scene.add(m);
-  const bk=new T.Mesh(new T.PlaneGeometry(2.7,.9),new T.MeshBasicMaterial({color:0x6a4a2a}));bk.position.set(x-Math.sin(ry)*.03,y,z-Math.cos(ry)*.03);bk.rotation.y=ry+Math.PI;scene.add(bk);V.extra.push(m,bk)}
+ function signMesh(name,x,y,z,ry,V){V.extra.push(inkSignBoard([[name,64,800]],x,y,z,ry,3))}
  // ---- one house; door faces (fx,fz) ----
  function house(V,S,type,x,z,face,rng,glow){const w=3.6+rng()*1.6,d=3.2+rng()*1.2,hh=2.3+rng()*.6,[lo,hi]=cornerMin(x,z,Math.max(w,d)*.55);const y=hi+.05,ry=face;
   const R=(lx,lz)=>[x+Math.cos(ry)*lx+Math.sin(ry)*lz,z-Math.sin(ry)*lx+Math.cos(ry)*lz];
@@ -4477,7 +4884,7 @@ const VILLAGES=[];
   for(const h of V.houses){const [dx,dz]=h.door,n=Math.max(2,Math.floor(Math.hypot(dx-x0,dz-z0)/2.2));for(let k=1;k<n;k++){const t=k/n,px=dx+(x0-dx)*t*.8,pz=dz+(z0-dz)*t*.8;if(inWater(px,pz))continue;prop(cyl(.5,.55,.08,6),o.path||0xd8ccb0,px,getH(px,pz)+.04,pz,{ry:rng()*3,out:false})}}
   // name sign on the side facing the nearest road
   {let best=null,bd=1e9;for(let k=0;k<16;k++){const a=k/16*6.283,x=x0+Math.sin(a)*(outer+2),z=z0+Math.cos(a)*(outer+2),d=roadD(x,z);if(d<bd&&d>3&&!inWater(x,z)&&clearOf(x,z,1)){bd=d;best=[x,z,a]}}
-   if(best&&o.sign!==false){const [x,z,a]=best,y=getH(x,z);prop(cyl(.12,.15,3,5),0x6a4a2a,x,y+1.5,z);colliders.push({x,z,r:.35});signMesh(o.name,x,y+2.6,z,a,V)}}
+   if(best&&o.sign!==false){const [x,z,a]=best,y=getH(x,z);prop(cyl(.12,.15,3,5),0x6a4a2a,x,y+1.5,z);colliders.push({x,z,r:.35});signMesh(o.name,x,y,z,a,V)}}
   V.mesh=[buildMerged(PR,VMAT,true),buildMerged(PO,VOUT,false)];V.glow=glow.p.length?buildMerged(glow,VWIN,false):null;clearPR();
   // chimney smoke: 4 puffs per chimney in one instanced mesh
   if(V.smoke.length){const n=V.smoke.length*4,im=new T.InstancedMesh(ico(.35),VSMOKE,n);im.frustumCulled=false;im.renderOrder=3;scene.add(im);V.smokeIM=im}
@@ -4653,6 +5060,11 @@ function renderCreate(){
 let userNamed=false;
 $('nameIn').addEventListener('input',()=>{userNamed=true});
 $('dice').addEventListener('click',()=>{$('nameIn').value=randName();userNamed=false});
+// v12 fix: on the hero select and creation screens, camp NPCs (faction leader, guards, vendors) and other players
+// standing near the preview spot are hidden so nobody stands behind or beside the hero on show
+function pvHideNear(show){const q=preview&&preview.g.position;const near=o=>!show&&q&&Math.hypot(o.x-q.x,o.z-q.z)<30;
+ for(const u of units){if(near(u)){if(!u._pvHid&&u.obj.visible){u._pvHid=1;u.obj.visible=false}}else if(u._pvHid){u._pvHid=0;u.obj.visible=!(u.dead&&u.deadT>4)}}
+ if(typeof MP!=='undefined'&&MP.rps)for(const rp of MP.rps.values())if(rp.rig){if(near(rp)){if(!rp._pvHid){rp._pvHid=1;rp.rig.g.visible=false}}else if(rp._pvHid){rp._pvHid=0;rp.rig.g.visible=true}}}
 function buildPreview(){if(preview)scene.remove(preview.g);preview=buildHero(ME.race,ME.cls,ME.skin,null,ME.fac);const c=FACTIONS[ME.fac].camp;preview.g.position.set(c.x,standH(c.x+0,c.z),c.z+0);
  const toC=Math.atan2(-c.x,-c.z);preview.g.position.x+=Math.sin(toC)*7;preview.g.position.z+=Math.cos(toC)*7;preview.g.position.y=standH(preview.g.position.x,preview.g.position.z);scene.add(preview.g);preview.base=toC;confetti(preview.g.position.x,preview.g.position.z,1.2,14)}
 function showCreate(saved){
@@ -4666,7 +5078,7 @@ function enterWorld(saved){
  if(saved){ME=Object.assign({},saved.me);P.level=clamp(saved.level|0,1,LCAP);P.xp=saved.xp|0;P.coins=saved.coins|0;P.gear=saved.gear||{};P.bag=saved.bag||[];P.q=saved.q||{i:0,active:false,count:0};P.talents=saved.talents&&typeof saved.talents==='object'?saved.talents:{};itemId=saved.itemId||100}
  else{const nm=$('nameIn').value.trim().replace(/[^\p{L}\p{N} '-]/gu,'').slice(0,14);if(!nm){err('Give your hero a name');$('nameIn').focus();return}ME.name=nm;P.level=1;P.xp=0;P.coins=0;P.gear={};P.bag=[];P.q={i:0,active:false,count:0};
   P.talents={};P.gear.weapon=makeItem(1,0,'weapon');P.gear.chest=makeItem(1,0,'chest')}
- if(preview){scene.remove(preview.g);preview=null}
+ if(preview){scene.remove(preview.g);preview=null}pvHideNear(true);
  P.maxHp=0;recalc();P.hp=P.maxHp;P.res=CLASSES[ME.cls].res.start?P.maxRes:0;P.combo=0;P.buffs={};P.cds=[0,0,0,0,0];P.dead=false;P.target=null;P.autoAtk=false;P.relightT=saved?clamp(+saved.relightT||0,0,600):0;cancelCast();P.dash=null;P.queued=null;P.vy=0;P.combatT=0;P.comboT=0;P.clearT=0;for(const pr of projs)scene.remove(pr.m);projs.length=0;for(const tt of totems)scene.remove(tt.g);totems.length=0;
  rebuildPlayer();
  const c=FACTIONS[ME.fac].camp,toC=Math.atan2(-c.x,-c.z);P.x=c.x+Math.sin(toC)*6;P.z=c.z+Math.cos(toC)*6;P.y=standH(P.x,P.z);P.face=toC;yaw=toC+Math.PI;camD=isTouch?9:11;
@@ -4801,7 +5213,7 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last
  gfxTick(dt,now);
  updateBits(dt);
  if(mode==='create'){
-  updateUnits(dt);
+  updateUnits(dt);pvHideNear();
   if(preview){pvAng+=dt*.5;preview.g.rotation.y=preview.base+Math.sin(pvAng)*.6;animHero(preview,dt,0,0,0);
    const p=preview.g.position,b=preview.base,wide=innerWidth>760;const cx=p.x+Math.sin(b)*6.2,cz=p.z+Math.cos(b)*6.2;
    camera.position.set(cx,p.y+2.3,cz);const side=wide?-1.9:0,narrow=innerWidth<=600;if(narrow)camera.position.set(p.x+Math.sin(b)*9,p.y+2.8,p.z+Math.cos(b)*9);camera.lookAt(p.x+Math.cos(b)*side,p.y+1.25,p.z-Math.sin(b)*side);
@@ -4850,7 +5262,7 @@ const POT={
  fury:{name:'Fury Philter',lv:10,price:60,buff:'pfury',t:15,cd:'buff',col:'#e0782a',rar:1,desc:'You deal 12% more damage for 15 seconds.'},
  wis:{name:'Elixir of Wisdom',lv:5,price:120,buff:'pwis',t:600,cd:'elix',col:'#8a52c4',rar:2,desc:'You gain 10% more experience for 10 minutes.'}};
 const POTCD={heal:60,buff:90,elix:5};
-const POTB={pswift:'Swiftness',piron:'Ironbark',pfury:'Fury',pwis:'Wisdom'};
+const POTB={pswift:'Swiftness',piron:'Ironbark',pfury:'Fury',pwis:'Wisdom',mpois:'Poisoned',mbleed:'Bleeding',mroot:'Webbed',mslow:'Chilled',mfear:'Terrified',mdaze:'Dazed'};
 const POTSELL=k=>Math.max(1,Math.round(POT[k].price*.25));
 const PV=[];          // vendor units
 let potCD={heal:0,buff:0,elix:0},potBar=[null,null,null],potSel=null;
@@ -5006,6 +5418,193 @@ addEventListener('keydown',e=>{if(e.code==='Escape')closeVendor()});
  if(sv&&Array.isArray(sv.potbar))for(let i=0;i<3;i++){const k=sv.potbar[i];potBar[i]=typeof k==='string'&&POT[k]?k:null}
  if(Array.isArray(P.bag))P.bag=P.bag.filter(it=>!(it&&it.slot==='pot')||(POT[it.pk]&&(it.n|0)>0)).map(it=>it&&it.slot==='pot'?potFix(it):it);potBarH='';potBarDraw();return r}}
 {const hb=document.querySelector('#help tbody');if(hb)hb.insertAdjacentHTML('beforeend','<tr><td>Potions</td><td>Potion sellers (bottle marker) stand in every camp and outpost. Click a potion in your satchel to drink it. Drag potions onto slots 6, 7 and 8 next to your action bar (phones: tap a potion, then a slot in the satchel). Health potions share a 60 s cooldown, combat tonics 90 s.</td></tr>')}
+/* =================== v12: MOB ABILITIES =================== */
+// Data-driven mob abilities. Every hostile mob gets a small kit when it first enters combat:
+//  normal mobs 0-1 simple ability (long cooldowns), dungeon trash 1-2, open-world elites / rares / secret rares 3 including a
+//  signature (summon) plus an enrage at 30% health, bosses keep their scripted mechanics plus one extra ability.
+// Telegraphed abilities (circles, cones, charge lanes) always warn for at least 1 second and can be dodged; a cast bar shows on
+// the nameplate and the target frame, and stunning a caster interrupts it. No single ability hit can deal more than 35% of the
+// player's maximum health. In shared party dungeons only the player who runs the mobs runs abilities; their hits reach party
+// members through the existing party hit path. Faction units (guards, trainers, vendors) and players are never touched, so PvP is unchanged.
+const MAB={
+ slam:   {name:'Ground Slam',  cd:15,cast:1.4,range:3.2,tele:'self',r:3.6,mult:1.5},
+ cleave: {name:'Cleave',       cd:12,cast:1.1,range:3.4,tele:'cone',len:4.6,ang:1.9,mult:1.35},
+ charge: {name:'Charge',       cd:16,cast:1.1,min:6,range:20,tele:'lane',w:2.2,mult:1.25,daze:1},
+ roar:   {name:'Thunder Roar', cd:20,cast:1.2,range:4.5,tele:'self',r:5,mult:.7,knock:5},
+ poison: {name:'Venom Bite',   cd:14,cast:.8,range:3,dot:{n:'mpois',lab:'Poisoned',t:6,tot:1}},
+ bleed:  {name:'Rend',         cd:13,cast:.7,range:3,dot:{n:'mbleed',lab:'Bleeding',t:6,tot:.9}},
+ volley: {name:'Spit Volley',  cd:13,cast:1.2,range:16,tele:'volley',r:1.7,mult:.6},
+ web:    {name:'Web',          cd:17,cast:1.1,range:14,tele:'at',r:2.4,root:2.5},
+ fear:   {name:'Terrify',      cd:24,cast:1.5,range:7,tele:'self',r:6.5,fear:1.8},
+ heal:   {name:'Mend Ally',    cd:16,cast:1.6,range:16,heal:.22},
+ shield: {name:'Paper Shield', cd:20,cast:1.2,range:16,shieldA:.18},
+ summon: {name:'Call the Pack',cd:40,cast:1.8,range:30,summon:2},
+ leap:   {name:'Pounce',       cd:15,cast:1,min:5,range:16,tele:'at',r:2.6,mult:1.3,leap:1},
+ frost:  {name:'Frost Breath', cd:15,cast:1.1,range:14,tele:'at',r:2.8,mult:.6,slow:{t:4,f:.6}},
+ burn:   {name:'Burning Ground',cd:17,cast:1.1,range:15,tele:'at',r:3,mult:.5,burn:5},
+ reflect:{name:'Mirror Fold',  cd:22,cast:.8,range:20,reflect:5},
+ howl:   {name:'Pack Howl',    cd:24,cast:1,range:20,howl:8},
+ enrage: {name:'Enrage',passive:1}};
+const MAB_ROLE={brute:['slam','cleave','roar','charge'],fast:['charge','bleed','leap'],spitter:['volley','burn','frost'],caster:['frost','burn','fear','reflect'],support:['heal','shield']};
+const MAB_FLAVOR=[[/spider|weaver/,'web','poison'],[/scorpion|stinger|redback/,'poison','cleave'],[/golem|sentinel|colossus|brute|barkback|guardian|warden|knight|vaultguard/,'slam','roar'],
+ [/imp|ember|cinder|flame|kiln|magma|forge|pyre|soot|ash/,'burn','frost'],[/toad|frog|slime|goo|ooze/,'volley','poison'],[/wolf|hound|fang|pup/,'howl','bleed'],
+ [/stag|ram|boar|horn|strider|ox/,'charge','cleave'],[/frost|rime|drift|snow|ice/,'frost','slam'],[/wraith|ghoul|ghost|mask|veil|shade|faceless|unwritten|wight/,'fear','frost'],
+ [/moth|spore|cap|mycel|shroom/,'poison','frost'],[/hawk|kite|gull|wyrm|wing|heron|crane|beak/,'leap','volley'],[/beetle|scarab|shell|snail|crab/,'reflect','charge'],
+ [/bear|antler|king|queen|maw|jaw/,'roar','cleave'],[/serpent|snake|eel/,'poison','leap'],[/scribe|abbot|sexton|clerk|librarian|mother/,'shield','heal'],[/spider|thorn|briar|vine/,'web','bleed']];
+const mabHash=s=>{let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return Math.abs(h)};
+function mabRole(u){if(u.role&&MAB_ROLE[u.role])return u.role;if(u.spit)return'spitter';if((u.speed||0)>=8)return'fast';if((u.hpK||1)>=1.7||(u.radius||1)>=1.4)return'brute';
+ const n=(u.name||'').toLowerCase();if(/scribe|abbot|clerk|mother|sexton|librarian|healer|priest/.test(n))return'support';if(/imp|wraith|ghost|mage|seer|shaman/.test(n))return'caster';return'brute'}
+function mabFlavor(u){const n=((u.name||'')+' '+(u.dgKind||u.kind||'')).toLowerCase();for(const f of MAB_FLAVOR)if(f[0].test(n))return f.slice(1);return[]}
+function mabTier(u){if(u.boss)return'boss';if(u.dgAdd||u.msum)return'none';if(u.inst)return'trash';if(u.elite||u.secretQ||u.zElite)return'rare';return'normal'}
+function mabAssign(u){if(u.mab)return u.mab;const tier=mabTier(u),role=mabRole(u),fl=mabFlavor(u),rl=MAB_ROLE[role].slice();const h=mabHash((u.dgKind||u.kind||u.name||'')+'');
+ const pick=[];const add=id=>{if(id&&MAB[id]&&!pick.includes(id))pick.push(id)};
+ if(tier==='normal'){if(h%10<7)add(fl[0]||rl[h%rl.length])}
+ else if(tier==='trash'){add(fl[0]||rl[h%rl.length]);if(h%2)add(fl[1]||rl[(h>>1)%rl.length]);if(pick.length<2&&h%2)add(rl[(h>>2)%rl.length])}
+ else if(tier==='rare'){add(fl[0]);add(fl[1]);for(const r of rl)if(pick.length<2)add(r);if(!u.inst)add('summon');else add(rl[(h>>3)%rl.length]==pick[0]?'roar':rl[(h>>3)%rl.length]);add('enrage')}
+ else if(tier==='boss'){add(fl[0]||(role==='support'?'shield':'cleave'))}
+ const slow=tier==='normal'?1.6:1;
+ u.mab=pick.map(id=>({id,cd:(MAB[id].cd||0)*slow*(.9+((h>>4)%5)*.05),cdT:0}));u.mabTier=tier;return u.mab}
+const MABS={tele:[],zones:[],sumN:0,casts:[]};window.MABS=MABS;
+// ---- telegraph visuals (circle, cone, lane) built on the dungeon telegraph materials
+const MT_RING=TELE_M.ring.clone(),MT_FILL=TELE_M.fill.clone();MT_RING.depthTest=true;MT_FILL.depthTest=true;MT_RING.polygonOffset=MT_FILL.polygonOffset=true;MT_RING.polygonOffsetFactor=MT_FILL.polygonOffsetFactor=-4;
+const MT_BURN=new T.MeshBasicMaterial({color:0xf08a2a,transparent:true,opacity:.55,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-4});
+function mabY(x,z,r){let y=standH(x,z);if(r)for(let k=0;k<6;k++){const a=k/6*6.283;y=Math.max(y,standH(x+Math.sin(a)*r*.8,z+Math.cos(a)*r*.8))}return y+.12}
+function mabTele(o){const g=new T.Group();let fill;
+ if(o.shape==='c'){const ring=new T.Mesh(new T.RingGeometry(o.r-.18,o.r,28),MT_RING);ring.rotation.x=-Math.PI/2;g.add(ring);fill=new T.Mesh(new T.CircleGeometry(o.r,28),MT_FILL);fill.rotation.x=-Math.PI/2;fill.scale.setScalar(.05);g.add(fill);g.position.set(o.x,mabY(o.x,o.z,o.r),o.z)}
+ else if(o.shape==='cone'){const edge=new T.Mesh(new T.RingGeometry(o.len-.18,o.len,20,1,-o.ang/2,o.ang),MT_RING);edge.rotation.x=-Math.PI/2;g.add(edge);fill=new T.Mesh(new T.CircleGeometry(o.len,20,-o.ang/2,o.ang),MT_FILL);fill.rotation.x=-Math.PI/2;fill.scale.setScalar(.05);g.add(fill);g.position.set(o.x,mabY(o.x,o.z,o.len*.5),o.z);g.rotation.y=o.face-Math.PI/2}
+ else{const ge=new T.PlaneGeometry(o.len,o.w);ge.translate(o.len/2,0,0);fill=new T.Mesh(ge,MT_FILL);fill.rotation.x=-Math.PI/2;fill.scale.set(.05,1,1);g.add(fill);
+  for(const s of[-1,1]){const e=new T.Mesh(new T.PlaneGeometry(o.len,.16).translate(o.len/2,s*(o.w/2-.08),0),MT_RING);e.rotation.x=-Math.PI/2;g.add(e)}g.position.set(o.x,mabY(o.x,o.z,0)+.05,o.z);g.rotation.y=o.face-Math.PI/2}
+ o.g=g;o.fill=fill;o.t=0;scene.add(g);MABS.tele.push(o);return o}
+function mabIn(o,e){const dx=e.x-o.x,dz=e.z-o.z,d=Math.hypot(dx,dz);
+ if(o.shape==='c')return d<o.r+.35;
+ const fx=Math.sin(o.face),fz=Math.cos(o.face),al=dx*fx+dz*fz,pe=Math.abs(dx*fz-dz*fx);
+ if(o.shape==='cone'){if(d>o.len+.35)return false;if(d<1)return true;const a=Math.acos(clamp(al/d,-1,1));return a<o.ang/2+.12}
+ return al>-.5&&al<o.len+.5&&pe<o.w/2+.35}
+// ---- who an ability is aimed at, and how its damage lands
+function mabTgt(u){return u.rt&&u.rt.h?u.rt:P}
+function mabLocalOK(u){return !P.dead&&mode==='game'&&(u.inst?P.inst===u.inst:!P.inst)}
+function mabHitP(u,amt,ab){if(!mabLocalOK(u))return;amt=Math.min(Math.round(amt),Math.round(P.maxHp*.35));if(amt<=0)return;const f=u._fly;u._fly=1;try{hurtPlayer(amt,u)}finally{u._fly=f}}
+function mabMembers(u){try{if(!u.inst||P.inst!==u.inst||u.dgIdx==null||typeof ptInstRps!=='function'||typeof ptShared!=='function'||!ptShared())return[];return ptInstRps().filter(r=>r.h&&!r.h.dead)}catch(e){return[]}}
+function mabHitR(u,rp,amt){try{ptPushHit(rp,'m',{i:u.dgIdx,a:Math.min(Math.round(amt),Math.round((rp.h.maxHp||P.maxHp)*.35)||Math.round(amt))})}catch(e){}}
+function mabDebuff(k,o){if(P.dead)return;P.buffs[k]=Object.assign(P.buffs[k]||{},o)}
+function mabResolve(o){const u=o.u,ab=MAB[o.id];if(!u||u.dead)return;
+ const hit=e=>mabIn(o,e);const dmg=u.dmg*(ab.mult||0)*(o.multK||1);
+ // local player
+ if(mabLocalOK(u)&&hit(P)){if(dmg>0)mabHitP(u,dmg,ab);
+  if(ab.root){mabDebuff('mroot',{t:ab.root});floatText(P,'Webbed!','p')}
+  if(ab.slow){mabDebuff('mslow',{t:ab.slow.t,f:ab.slow.f});floatText(P,'Chilled','p')}
+  if(ab.fear){mabDebuff('mfear',{t:ab.fear,sx:u.x,sz:u.z});floatText(P,'Terrified!','p')}
+  if(ab.daze){mabDebuff('mdaze',{t:.9});floatText(P,'Dazed','p')}
+  if(ab.knock&&!P.inst){const dx=P.x-u.x,dz=P.z-u.z,d=Math.hypot(dx,dz)||1;P.mknock={vx:dx/d*ab.knock/.3,vz:dz/d*ab.knock/.3,t:.3};floatText(P,'Knocked back','p')}}
+ // party members (shared dungeon, this player runs the mobs)
+ for(const rp of mabMembers(u))if(hit(rp)&&dmg>0)mabHitR(u,rp,dmg);
+ if(ab.burn){const z={x:o.x,z:o.z,r:o.r,t:0,dur:ab.burn,u,acc:0};const m=new T.Mesh(new T.CircleGeometry(o.r,24),MT_BURN);m.rotation.x=-Math.PI/2;m.position.set(o.x,mabY(o.x,o.z,o.r),o.z);scene.add(m);z.m=m;MABS.zones.push(z)}
+ confetti(o.x,o.z,.4,ab.burn?16:12,ab.burn?0xf08a2a:ab.frost||ab.slow?0x9ad6f0:ab.root?0xe8e2d2:0xb8322a)}
+function mabTick(dt){
+ for(let i=MABS.tele.length-1;i>=0;i--){const o=MABS.tele[i];o.t+=dt;const p=Math.min(1,o.t/o.dur);
+  if(o.shape==='lane')o.fill.scale.set(.05+p*.95,1,1);else o.fill.scale.setScalar(.05+p*.95);
+  if(o.u&&o.u.dead){scene.remove(o.g);MABS.tele.splice(i,1);continue}
+  if(o.t>=o.dur){scene.remove(o.g);MABS.tele.splice(i,1);if(!o.cancelled)mabResolve(o)}}
+ for(let i=MABS.zones.length-1;i>=0;i--){const z=MABS.zones[i];z.t+=dt;z.acc+=dt;z.m.material.opacity=.55*(1-Math.max(0,z.t-z.dur+1));
+  if(z.acc>=1){z.acc=0;const u=z.u,amt=(u?u.dmg:10)*.3;if(u&&mabLocalOK(u)&&Math.hypot(P.x-z.x,P.z-z.z)<z.r+.3){mabHitP(u,amt);floatText(P,'Burning','p')}if(u)for(const rp of mabMembers(u))if(Math.hypot(rp.x-z.x,rp.z-z.z)<z.r+.3)mabHitR(u,rp,amt)}
+  if(z.t>=z.dur){scene.remove(z.m);z.m.geometry.dispose();MABS.zones.splice(i,1)}}}
+// ---- starting and finishing a cast
+function mabStart(u,a,tg){const ab=MAB[a.id];MABS.casts.push(u.name+':'+a.id);if(MABS.casts.length>200)MABS.casts.shift();const c={id:a.id,t:0,dur:ab.cast,tx:tg.x,tz:tg.z,tg};
+ const fx=Math.atan2(tg.x-u.x,tg.z-u.z);u.face=fx;
+ if(ab.tele==='self')c.tele=mabTele({shape:'c',x:u.x,z:u.z,r:ab.r*(u.boss?1.2:1),dur:Math.max(1,ab.cast),u,id:a.id});
+ else if(ab.tele==='cone')c.tele=mabTele({shape:'cone',x:u.x,z:u.z,face:fx,len:ab.len+(u.radius||1)*.6,ang:ab.ang,dur:Math.max(1,ab.cast),u,id:a.id});
+ else if(ab.tele==='at')c.tele=mabTele({shape:'c',x:tg.x,z:tg.z,r:ab.r,dur:Math.max(1,ab.cast),u,id:a.id});
+ else if(ab.tele==='lane'){const d=Math.hypot(tg.x-u.x,tg.z-u.z);c.tele=mabTele({shape:'lane',x:u.x,z:u.z,face:fx,len:d+1.5,w:ab.w,dur:Math.max(1,ab.cast),u,id:a.id,noRes:1});c.lx=u.x+Math.sin(fx)*(d+.5);c.lz=u.z+Math.cos(fx)*(d+.5)}
+ else if(ab.tele==='volley'){c.teles=[];for(let k=0;k<3;k++){const a2=R()*6.283,rr=k?1.8+R()*1.8:0;c.teles.push(mabTele({shape:'c',x:tg.x+Math.sin(a2)*rr,z:tg.z+Math.cos(a2)*rr,r:ab.r,dur:Math.max(1,ab.cast)+k*.25,u,id:a.id}))}}
+ if(c.tele&&(c.tele.noRes||ab.leap))c.tele.cancelled=true; // the charge lane resolves when the mob arrives
+ c.dur=Math.max(c.dur,c.tele?c.tele.dur:0,c.teles?1:0);u.mcast=c;a.cdT=a.cd;u.mgcd=2.5+R()*2;
+ floatText(u,ab.name+'!','x');if(mabTgt(u)===P&&mabLocalOK(u))log(`<b>${esc(u.name)}</b> begins <b>${esc(ab.name)}</b>.`,'lg-bad')}
+function mabCancel(u,why){const c=u.mcast;if(!c)return;for(const o of[c.tele,...(c.teles||[])])if(o){o.cancelled=true;o.dur=Math.min(o.dur,o.t+.01)}u.mcast=null;if(why)floatText(u,why,'x')}
+function mabFinish(u){const c=u.mcast;u.mcast=null;const ab=MAB[c.id];
+ if(ab.dot){const tg=c.tg;if(tg===P){if(mabLocalOK(u)&&dist(u,P)<(u.reach||2)+2.5){mabDebuff(ab.dot.n,{t:ab.dot.t,dps:u.dmg*ab.dot.tot/ab.dot.t,acc:0,src:u});floatText(P,ab.dot.lab,'p')}}
+  else if(tg&&tg.h&&dist(u,tg)<(u.reach||2)+2.5)mabHitR(u,tg,u.dmg*ab.dot.tot)}
+ if(ab.heal){let best=null,bv=.8;for(const v of units)if(!v.dead&&v!==u&&!v.faction&&!v.isPlayer&&v.state==='chase'&&dist(u,v)<ab.range&&v.hp/v.maxHp<bv){best=v;bv=v.hp/v.maxHp}
+  const t=best||u;const a=Math.round(t.maxHp*ab.heal);t.hp=Math.min(t.maxHp,t.hp+a);floatText(t,'+'+a,'h');confetti(t.x,t.z,1.2,12,0x7fd67a)}
+ if(ab.shieldA){let best=u;for(const v of units)if(!v.dead&&!v.faction&&!v.isPlayer&&v.state==='chase'&&dist(u,v)<ab.range&&(v.boss||v.elite)&&!v.mabs){best=v;break}
+  best.mabs=Math.round(best.maxHp*ab.shieldA);best.mabsT=8;floatText(best,'Shielded','x');confetti(best.x,best.z,1.4,12,0xe8e2d2)}
+ if(ab.reflect){u.mreflT=ab.reflect;floatText(u,'Mirror Fold','x')}
+ if(ab.howl){for(const v of units)if(!v.dead&&!v.faction&&v!==u&&dist(u,v)<ab.range&&(v.kind===u.kind||v.dgKind===u.dgKind)){v.mhowlT=8;if(v.state==='idle')v.state='chase'}u.mhowlT=8;floatText(u,'Awoo!','x')}
+ if(ab.summon&&!u.inst)mabSummon(u);
+ if(ab.tele==='lane'){u.mmove={x0:u.x,z0:u.z,x1:c.lx,z1:c.lz,t:0,dur:.35,arc:0,res:{shape:'c',x:c.lx,z:c.lz,r:1.8,u,id:c.id}}}
+ if(ab.leap&&c.tele){u.mmove={x0:u.x,z0:u.z,x1:c.tx,z1:c.tz,t:0,dur:.45,arc:2.5,res:null}}}
+function mabSummon(u){let kind=null,best=1e9;for(const v of units){if(v.dead||v.elite||v.faction||v.inst||v.msum||!MOBS[v.kind]||v.kind===u.kind)continue;const d=dist(u,v);if(d<best&&d<90){best=d;kind=v.kind}}
+ if(!kind)return;for(let k=0;k<2;k++){const a=R()*6.283;try{const m=mobAt(kind,u.x+Math.sin(a)*3,u.z+Math.cos(a)*3,Math.max(u.inst||!(zoneAt(u.x,u.z)||{}).start?5:1,u.level-2));m.msum=1;m.maxHp=Math.round(m.maxHp*.5);m.hp=m.maxHp;m.respawn=1e12;m.spawn={x:m.x,z:m.z};m.state='chase';m.rt=u.rt||null;confetti(m.x,m.z,1,14)}catch(e){}}
+ log(`<b>${esc(u.name)}</b> calls for help!`,'lg-bad')}
+MABS.start=(u,a,tg)=>mabStart(u,a,tg);
+// ---- per-frame: pause movement and swings while casting, then run the kits
+{const _uuM=updateUnits;updateUnits=function(dt){
+  const hold=[];for(const u of units)if(!u.dead&&(u.mcast||u.mmove)){hold.push([u,u.rootT]);u.rootT=99;u.atkT=Math.max(u.atkT||0,.4)}
+  _uuM(dt);
+  for(const [u,rt] of hold)u.rootT=Math.max(0,(rt||0)-dt);
+  if(mode!=='game'){return}
+  mabTick(dt);
+  for(let i=units.length-1;i>=0;i--){const u=units[i];
+   if(u.msum&&u.dead){u.msumT=(u.msumT||0)+dt;if(u.msumT>3&&typeof dgRemoveUnit==='function'){dgRemoveUnit(u);continue}}
+   if(u.dead){if(u.mcast)mabCancel(u);u.mmove=null;continue}
+   if(u.mabsT>0){u.mabsT-=dt;if(u.mabsT<=0)u.mabs=0}if(u.mreflT>0)u.mreflT-=dt;if(u.mhowlT>0)u.mhowlT-=dt;
+   if(u.isPlayer||u.faction||u.npc||u.giver||u.guard||u.trainer)continue;
+   if(typeof ptMirrorU==='function'&&ptMirrorU(u))continue;
+   // leap / charge movement
+   if(u.mmove){const m=u.mmove;m.t+=dt;const p=Math.min(1,m.t/m.dur);u.x=lerp(m.x0,m.x1,p);u.z=lerp(m.z0,m.z1,p);pushOut(u,u.radius*.5);u.obj.position.set(u.x,standH(u.x,u.z)+Math.sin(p*Math.PI)*m.arc,u.z);
+    if(p>=1){u.mmove=null;if(m.res){m.res.dur=.01;const o=mabTele(m.res);o.dur=.01}else{const ab=MAB.leap;const o=mabTele({shape:'c',x:u.x,z:u.z,r:ab.r,dur:.01,u,id:'leap'})}}continue}
+   if(u.state!=='chase'){if(u.mcast)mabCancel(u);if(u.menr&&u.hp>=u.maxHp*.98){u.menr=0;u.dmg/=1.3;u.speed/=1.15}continue}
+   const kit=mabAssign(u);if(!kit.length)continue;
+   if(!u.mfight){u.mfight=1;for(const a of kit)a.cdT=a.cd*(.35+R()*.35);u.mgcd=1.5}
+   // enrage (passive)
+   if(kit.some(a=>a.id==='enrage')&&!u.menr&&u.hp<u.maxHp*.3){u.menr=1;u.dmg*=1.3;u.speed*=1.15;floatText(u,'Enraged!','x');confetti(u.x,u.z,1.5,18,0xb8322a);if(mabLocalOK(u))log(`<b>${esc(u.name)}</b> becomes enraged!`,'lg-bad')}
+   for(const a of kit)a.cdT=Math.max(0,a.cdT-dt);u.mgcd=Math.max(0,(u.mgcd||0)-dt);
+   if(u.mcast){if(u.stunT>0){mabCancel(u,'Interrupted');continue}u.mcast.t+=dt;if(u.mcast.t>=u.mcast.dur)mabFinish(u);continue}
+   if(u.stunT>0||u.mgcd>0)continue;
+   const tg=mabTgt(u);if(tg===P&&(P.dead||!mabLocalOK(u)))continue;const d=dist(u,tg);
+   for(const a of kit){const ab=MAB[a.id];if(ab.passive||a.cdT>0)continue;const rng=ab.range+(ab.tele==='self'||ab.tele==='cone'||ab.dot?Math.max(0,(u.reach||2)-2)+(u.radius||1)*.4:0);if(d>rng||(ab.min&&d<ab.min))continue;
+    if(ab.heal&&!units.some(v=>!v.dead&&!v.faction&&!v.isPlayer&&v.state==='chase'&&dist(u,v)<ab.range&&v.hp/v.maxHp<.75))continue;
+    if(ab.summon&&(u.inst||units.filter(v=>v.msum&&!v.dead).length>=4||u.hp>u.maxHp*.8))continue;
+    if(ab.dot&&d>(u.reach||2)+1)continue;
+    mabStart(u,a,tg);break}
+   u.mfightT=0}
+  for(const u of units)if(u.mfight&&u.state!=='chase'&&!u.dead){u.mfight=0}
+ }}
+// ---- player side: debuffs (poison, bleed, web, chill, fear, daze) and knockback
+{const _upM=updatePlayer;updatePlayer=function(dt){const B=P.buffs||{};const sp=P.speed;let f=1;
+  if(B.mroot||B.mdaze||B.mfear)f=0;else if(B.mslow)f=B.mslow.f||.6;
+  if(f!==1)P.speed=sp*f;try{_upM(dt)}finally{P.speed=sp}
+  if(P.dead||mode!=='game'){if(P.dead){for(const k of['mpois','mbleed','mroot','mslow','mfear','mdaze'])delete P.buffs[k];P.mknock=null}return}
+  for(const k of['mpois','mbleed']){const b=P.buffs[k];if(!b)continue;b.acc=(b.acc||0)+dt;if(b.acc>=1){b.acc-=1;const u=b.src;const amt=Math.max(1,Math.round(b.dps));if(u){const f2=u._fly;u._fly=1;try{hurtPlayer(amt,u)}finally{u._fly=f2}}else hurtPlayer(amt)}}
+  const fe=P.buffs.mfear;if(fe&&!P.inst){const dx=P.x-fe.sx,dz=P.z-fe.sz,d=Math.hypot(dx,dz)||1;P.x+=dx/d*4.5*dt;P.z+=dz/d*4.5*dt;if(typeof BOUND!=='undefined'){P.x=clamp(P.x,-BOUND,BOUND);P.z=clamp(P.z,-BOUND,BOUND)}pushOut(P,.5);P.face=Math.atan2(dx,dz)}
+  const kb=P.mknock;if(kb){kb.t-=dt;P.x+=kb.vx*dt;P.z+=kb.vz*dt;if(typeof BOUND!=='undefined'){P.x=clamp(P.x,-BOUND,BOUND);P.z=clamp(P.z,-BOUND,BOUND)}pushOut(P,.5);if(kb.t<=0)P.mknock=null}}}
+// ---- shields absorb, Mirror Fold reflects, Pack Howl hits harder
+{const _heM=hitEnemy;hitEnemy=function(u,amt,opts){if(u&&!u.isPlayer&&!u.dead&&amt>0){
+  if(u.mabs>0){const a=Math.min(u.mabs,amt);u.mabs-=a;amt-=a;if(u.mabs<=0){u.mabs=0;floatText(u,'Shield broken!','x')}if(amt<=0){floatText(u,'Absorbed','x');return}}
+  if(u.mreflT>0&&!(opts&&opts.dot)&&mabLocalOK(u)){const r=Math.min(Math.round(amt*.3),Math.round(P.maxHp*.08));if(r>0){const f=u._fly;u._fly=1;try{hurtPlayer(r,u)}finally{u._fly=f}floatText(P,'Reflected '+r,'p')}}}
+  return _heM(u,amt,opts)}}
+{const _hpM=hurtPlayer;hurtPlayer=function(amt,src){if(src&&src.mhowlT>0&&amt>0)amt*=1.2;return _hpM(amt,src)}}
+// summoned adds give no experience or loot
+{const _kuM=killUnit;killUnit=function(u){if(u&&u.msum){const g=gainXp;gainXp=()=>{};try{_kuM(u)}finally{gainXp=g}u.loot=null;return}return _kuM(u)}}
+// ---- UI: cast bars on nameplates and the target frame, ability list on the target frame, debuff names on the player frame
+{const st=document.createElement('style');st.textContent=`.plate .mcb{width:76px;height:7px;margin:2px auto 0;border:1.5px solid var(--ink);background:#e8dcc4;position:relative;display:none}.plate .mcb i{position:absolute;left:0;top:0;bottom:0;background:#e0a526}
+.plate .mcn{display:none;font-size:10.5px;color:#a3261c}.plate.mcasting .mcb,.plate.mcasting .mcn{display:block}
+#tCast{display:none;margin-top:4px;height:12px;border:1.5px solid var(--ink);background:#e8dcc4;position:relative;font:800 10px Nunito,sans-serif}#tCast i{position:absolute;left:0;top:0;bottom:0;background:#e0a526}#tCast span{position:relative;padding-left:4px;line-height:10px}
+#tAb{font-size:11px;color:var(--soft);font-weight:700;margin-top:3px}#tAb b{color:#a3261c}`;document.head.appendChild(st);
+ const tf=$('tf');const tc=document.createElement('div');tc.id='tCast';tc.innerHTML='<i></i><span></span>';tf.appendChild(tc);const ta=document.createElement('div');ta.id='tAb';tf.appendChild(ta);
+ let lastT=null,lastA='';
+ const _uhM=updateHud;updateHud=function(dt){_uhM(dt);if(mode!=='game')return;
+  for(const u of units){const pl=u.plate;if(!pl)continue;const c=u.mcast;
+   if(c){if(!pl._mcb){pl.insertAdjacentHTML('beforeend','<div class="mcn"></div><div class="mcb"><i></i></div>');pl._mcb=pl.querySelector('.mcb i');pl._mcn=pl.querySelector('.mcn')}
+    pl.classList.add('mcasting');pl._mcb.style.width=Math.min(100,c.t/c.dur*100)+'%';const n=MAB[c.id].name;if(pl._mcn.textContent!==n)pl._mcn.textContent=n}
+   else if(pl._mcb)pl.classList.remove('mcasting')}
+  const t=P.target;const c=t&&!t.dead&&t.mcast;
+  if(c){tc.style.display='block';tc.firstChild.style.width=Math.min(100,c.t/c.dur*100)+'%';const n=MAB[c.id].name;if(tc.lastChild.textContent!==n)tc.lastChild.textContent=n}else tc.style.display='none';
+  let a='';if(t&&isHostile(t)&&!t.isPlayer&&!t.faction&&!t.npc){const kit=mabAssign(t);if(kit.length)a='Abilities: '+kit.map(k=>'<b>'+esc(MAB[k.id].name)+'</b>').join(', ')}
+  if(t!==lastT||a!==lastA){lastT=t;lastA=a;ta.innerHTML=a;ta.style.display=a?'':'none';tf.title=a.replace(/<[^>]+>/g,'')}
+ }
+ const hb=document.querySelector('#help tbody');if(hb)hb.insertAdjacentHTML('beforeend','<tr><td>Mob abilities</td><td>Mobs, and especially elites and rares, use abilities. Red markings on the ground show where a hit will land: step out before they fill. Stun a mob while it casts to interrupt it. The target frame lists a mob\'s abilities.</td></tr>');
+}
+
 /* =================== v10: BALANCE + MOUSE LOCK + FULLSCREEN =================== */
 // Balance (Michael): player damage to mobs, all XP gains and mob money drops are 12.5% lower.
 {const _heB=hitEnemy;hitEnemy=function(u,amt,opts){if(u&&!u.isPlayer&&amt>0)amt*=.875;return _heB(u,amt,opts)}}
@@ -5068,6 +5667,19 @@ addEventListener('keydown',e=>{if(e.code==='Escape')closeVendor()});
 {const _grW=gainRes;gainRes=function(n){if(ME.cls==='warden'&&n>0)n*=.95;return _grW(n)}}
 {const _gx15=gainXp;gainXp=function(n){return _gx15(Math.max(1,Math.round(n*.85)))}} // Michael: XP from every source 15% lower
 {const _heW=hitEnemy;hitEnemy=function(u,amt,opts){if(amt>0)amt*=.95;return _heW(u,amt,opts)}}
+
+// v12 balance (Michael): player damage to mobs 5% lower again (all player sources; PvP unchanged)
+{const _he12=hitEnemy;hitEnemy=function(u,amt,opts){if(u&&!u.isPlayer&&amt>0)amt*=.95;return _he12(u,amt,opts)}}
+// v12 chat panel: on phones the log/chat sits behind a 💬 button; everywhere it scrolls and keeps 150 lines
+{const st=document.createElement('style');st.textContent=`body.logOpen #log{display:block!important;position:fixed;left:8px;right:8px;width:auto;top:96px;bottom:auto;height:34vh;z-index:6}
+#logBar{position:sticky;top:-6px;display:flex;gap:6px;justify-content:flex-end;background:inherit;padding:2px 0 4px;z-index:1}#logBar button{min-height:30px;padding:2px 10px;border:2px solid var(--ink);border-radius:5px;background:#fff3d6;font:800 12px Nunito,sans-serif}`;document.head.appendChild(st);
+ const L=$('log');const bar=document.createElement('div');bar.id='logBar';bar.innerHTML='<button id="logTalk">💬 Chat</button>';L.prepend(bar);
+ // keep the bar when old lines are trimmed
+ const _lg=log;log=function(h,c){_lg(h,c);if(L.firstChild!==bar)L.prepend(bar)};
+ $('logTalk').addEventListener('click',()=>{if(typeof mpOpenChat==='function'){if(!MP.room)return err('Chat connects once other players can be reached');mpOpenChat();const i=$('mpChatIn');if(i)i.placeholder='['+CHN[CHAT.ch]+'] type a message · /s say · /w world · /p party'}});
+ if($('menu')){const b=document.createElement('button');b.id='mLog';b.title='Chat and log';b.setAttribute('aria-label','Chat and log');b.textContent='💬';b.addEventListener('click',()=>document.body.classList.toggle('logOpen'));$('menu').appendChild(b);if(!isTouch)b.style.display='none'}
+ const hb=document.querySelector('#help tbody');if(hb)hb.insertAdjacentHTML('beforeend','<tr><td>Chat</td><td>Enter opens chat. /s talks to players nearby, /w to the whole realm, /p to your party; the channel sticks until you change it. Scroll the chat box to read back.</td></tr>');
+}
 
 /* ---- quest log with Abandon (J, or the "Quest log" link under the tracker) ---- */
 {(window.QLOG=window.QLOG||[]).unshift(()=>{const q=P.q,Q=QUESTS[q&&q.i];if(!q||!q.active||!Q)return[];const gv=GIVERS[ME.fac];return[{title:Q.title,sub:FACTIONS[ME.fac].campName,prog:`${q.count} / ${Q.need} slain`,done:q.count>=Q.need,ret:gv.name+' at '+FACTIONS[ME.fac].campName,text:Q.text,where:Q.where,drop:()=>{q.active=false;q.count=0;(window.QHIDE=window.QHIDE||{}).main=1}}]});
@@ -5324,6 +5936,126 @@ if($('tDl'))$('tDl').addEventListener('click',()=>dlW.classList.toggle('hide'));
 }
 
 // after logging out, go straight back to the hero list; otherwise open on the title screen
+// ---- v12: extra dungeon trash (one or two new kinds per dungeon and the raid), Pulpworks mites, and role tags on every kind ----
+{const B=window.ZBLD||{};const SP={atk:2.6,reach:11,aggro:13,dmgK:.8,spit:1};
+ if(B.flyer){
+  XK('inkleafsprite',Object.assign({name:'Inkleaf Sprite',mk:()=>B.flyer({col:0x3e5a2e,col2:0x22301a,wing:0x9fe07a,moth:1,glow:0xc8f07a,eye:0xc8f07a,h:1.8}),radius:.8,hpK:1.15,proj:'spore',role:'caster'},SP));
+  XK('barrowspider',{name:'Barrow Spider',mk:()=>B.spider({col:0xd8d0c0,col2:0x8a8070,eye:0x7fd6c8,mark:0x6a6458,s:.85}),speed:7.5,radius:.8,hpK:1.2,atk:1.5,role:'fast'});
+  XK('crypttoad',{name:'Crypt Toad',mk:()=>B.toad({col:0x4e5e40,col2:0x2e3a26,eye:0x7fe3a0,s:1}),speed:5,radius:1,hpK:1.7,role:'support'});
+  XK('inkwellooze',{name:'Inkwell Ooze',mk:()=>B.slime({col:0x2a3a5a,col2:0x16203a,eye:0x7fc8f0,s:1.05}),speed:4.6,radius:1,hpK:2,dmgK:1.4,role:'support'});
+  XK('thornimp',Object.assign({name:'Thorn Imp',mk:()=>B.imp({col:0x5a3a2e,col2:0x3a2420,horn:0x8a5a32,thorns:0x6a7a3e,eye:0xff8a7a,s:1.2}),radius:.7,hpK:1.2,proj:'seed',role:'spitter'},SP));
+  XK('kilnimp',Object.assign({name:'Kiln Imp',mk:()=>B.imp({col:0x5a4a44,col2:0x2e2624,horn:0xffa040,flame:0xffa040,eye:0xffd36b,s:1.25}),radius:.7,hpK:1.25,proj:'ember',role:'caster'},SP));
+  XK('magmaserpent',{name:'Magma Serpent',mk:()=>B.serpent({col:0x2a1e1a,col2:0x4a2a1e,spine:0xff6a2a,glow:0xffa040,eye:0xffd36b,s:1.2}),speed:7,radius:1,hpK:1.4,atk:1.6,role:'fast'});
+  XK('vaultspider',{name:'Vault Spider',mk:()=>B.spider({col:0xd8b860,col2:0x8a6a2a,eye:0x7fd6c8,mark:0xffe27a,leg:1.2}),speed:7.4,radius:.9,hpK:1.3,atk:1.6,role:'fast'});
+  XK('origamidrake',Object.assign({name:'Origami Drake',mk:()=>B.flyer({col:0xe8e0f0,col2:0x4a2a6a,wing:0xd8cce8,beak:0xb070ff,glow:0xb070ff,eye:0xb070ff,h:2.5}),radius:1,hpK:1.6,dmgK:1.1,proj:'light',role:'spitter'},SP));
+  XK('crownscorpion',{name:'Crown Scorpion',mk:()=>{const r=B.scorpion({col:0x4a2a6a,col2:0x2a1840,eye:0xffe27a,sting:0xb070ff,s:1.3});const h=r.head||r.body;for(let i=0;i<5;i++)part(cone(.07,.26,4),0xffe27a,h,(i-2)*.12,.42,0,false);return r},speed:4.6,radius:1.2,hpK:2.2,dmgK:1.7,atk:2.6,reach:2.8,role:'brute'});
+  const EX={rootarchive:['inkleafsprite'],chalkbarrow:['barrowspider'],mossgrave:['crypttoad'],drownedink:['inkwellooze'],briarheart:['thornimp'],ashkiln:['kilnimp'],cinderforge:['magmaserpent'],gildvault:['vaultspider'],raid:['origamidrake','crownscorpion']};
+  Object.assign(JUNK,{xd_inkleafsprite:['Inky leaf'],xd_barrowspider:['Chalky silk'],xd_crypttoad:['Grave-damp wart'],xd_inkwellooze:['Blot of ink'],xd_thornimp:['Thorny horn'],xd_kilnimp:['Kiln-baked horn'],xd_magmaserpent:['Molten scale'],xd_vaultspider:['Gilded silk'],xd_origamidrake:['Folded drake wing'],xd_crownscorpion:['Crown spike']});
+  for(const d of XDUN){const ex=EX[d.id];if(!ex)continue;for(const k of ex)if(!d.trash.includes(k))d.trash.push(k);delete d.spawns;xdSpawns(d)}}
+ if(B.spider){DGM.mite={name:'Pulp Mite',mk:()=>B.spider({col:0x9aa58a,col2:0x5a6450,eye:0xe0582a,mark:0xd8d0b0,s:.7}),level:9,hpK:.9,dmgK:1.4,speed:7.6,aggro:10,reach:1.8,radius:.7,atk:1.3,role:'fast'};
+  JUNK.dg_mite=['Pulp mite leg'];for(const e of DG_SPAWNS)if(e[0]==='rat'&&(e[2]===2978||e[2]===3046))e[0]='mite'}
+ for(const T0 of [MOBS,XDM,DGM])for(const k in T0){const d=T0[k];if(d&&!d.role)d.role=MOBFX.role(d)}}
+/* =================== TALENT EFFECTS (v12) =================== */
+// Hooks that make the class talent trees do what their tooltips say. TAB.cur names the ability being fired, carried into its projectiles and dash hits.
+{const ABX=n=>TAB.ab[n]||{};
+ const guard=(t,f)=>{const g=P.buffs.tguard;if(!g||g.f<=f||g.t<t)P.buffs.tguard={t:Math.max(t,g&&g.f>=f?g.t:0),f:Math.max(f,g&&g.t>=t?g.f:0)}};
+ const hot=(t,tot)=>{P.buffs.bloom={t,per:tot/t}};
+ const withAb=(nm,fn)=>(...x)=>{const o=TAB.cur;TAB.cur=nm;try{return fn(...x)}finally{TAB.cur=o}};
+ const addDot=(u,tot,n)=>{if(!u||u.dead||tot<1)return;TAB.dots=TAB.dots.filter(d=>!(d.u===u&&d.id===n.id));TAB.dots.push({u,per:tot/n.t/(1+TM.dmg),left:n.t,acc:0,id:n.id,col:n.col})};
+ const near=(u,r)=>enemiesNear(u.x,u.z,r).filter(o=>o!==u).sort((a,b)=>dist(a,u)-dist(b,u));
+ const isUnit=s=>s&&units.includes(s)&&!s.dead&&isHostile(s);
+ const _sh=shoot;shoot=function(kind,t,onHit,...r){return _sh(kind,t,TAB.cur?withAb(TAB.cur,onHit):onHit,...r)};
+ const _fi=fire;fire=function(i,a,t){const nm=a.name,pb=Object.assign({},P.buffs),pd=P.dash,c0=P.combo,nt=totems.length,hot0=!!P.buffs.hot;
+  const nN=nm==='Wardline'?enemiesNear(P.x,P.z,4.5).length:0;
+  if(nm==='Kindle Light'&&hot0&&talR('everflame'))P.res+=a.cost||0;
+  withAb(nm,_fi)(i,a,t);
+  if(P.dash&&P.dash!==pd&&P.dash.done)P.dash.done=withAb(nm,P.dash.done);
+  const A=ABX(nm);
+  if(A.cd&&P.cds[i]>0)P.cds[i]*=1-Math.min(A.cd,.6);
+  if(A.bt)for(const k in A.bt){const b=P.buffs[k];if(b&&b!==pb[k])b.t+=A.bt[k]}
+  if(A.rg)gainRes(A.rg);
+  if(A.hl)healP(A.hl);
+  const R_=talR;
+  switch(nm){
+   case 'Shield Fold':if(R_('rampart')&&P.buffs.shield&&!P.buffs.ward)P.buffs.ward={t:P.buffs.shield.t,amt:Math.round(P.maxHp*.1)};break;
+   case 'Wardline':if(R_('rally')&&nN)healP(.02*R_('rally')*Math.min(nN,5));break;
+   case 'Blotstep':if(R_('afterimg'))guard(4,.1*R_('afterimg'));if(R_('ambush'))P.buffs.tamb={t:6,f:.2*R_('ambush')};break;
+   case 'Erase':if(R_('illusion'))guard(6,.3);break;
+   case 'Smudge':if(R_('blotmend')&&c0>0)healP(.015*R_('blotmend')*c0);if(R_('wetmend')&&c0>0)hot(6,P.maxHp*.02*c0);if(R_('blank')&&c0>=5)gainRes(25);break;
+   case 'Quill Stab':if(R_('quickblots')&&R()<.15*R_('quickblots'))addCombo(1);break;
+   case 'Origami Ward':if(R_('thickward')&&P.buffs.ward)P.buffs.ward.amt+=Math.round(P.maxHp*.05*R_('thickward'));break;
+   case 'Paper Dart':if(R_('fastfold')&&R()<.15*R_('fastfold'))addCombo(1);break;
+   case 'Unfold':if(R_('deepfold')&&P.buffs.unfold&&c0>0)P.buffs.unfold.mult+=.04*R_('deepfold')*c0;if(R_('cranes')&&c0>0)healP(.04*c0);break;
+   case 'Radiant Burst':if(R_('brightshield'))guard(5,.1*R_('brightshield'));break;
+   case 'Sear':if(R_('sunburst'))addCombo(6);break;
+   case 'Updraft':if(R_('tailwind'))guard(4,.1*R_('tailwind'));if(R_('healdraft'))hot(6,P.maxHp*.12);break;
+   case 'Chisel Strike':if(R_('stonechisel'))guard(5,.03*R_('stonechisel'));break;
+   case 'Spirit Mend':if(R_('ancient'))hot(6,P.maxHp*.12);break;
+   case 'Root Totem':case 'Sapling Totem':{const tt=totems[totems.length-1];if(tt&&(totems.length!==nt||tt.t>=14.9)){if(tt.kind==='root'&&R_('heartwood'))tt.t+=5;if(tt.kind==='sap'&&R_('lastsap'))tt.t+=3*R_('lastsap')}break}
+   case 'Ox Gore':if(R_('goreguard'))guard(5,.04*R_('goreguard'));break;
+   case 'Kindled Mending':if(R_('hearthfire'))withAb(null,()=>enemiesNear(P.x,P.z,8).forEach(u=>hitEnemy(u,rollDmg(10,.6),{col:0xf6a23c})))();break}};
+ const _ua=useAbility;useAbility=function(i){const c0=P.cast;const r=_ua(i);if(P.cast&&P.cast!==c0){const A=ABX(P.cast.a.name);if(A.ct)P.cast.total=Math.max(.4,P.cast.total-A.ct)}return r};
+ const _st=stun;stun=function(u,s,b){const A=ABX(TAB.cur);return _st(u,s+(A.st||0),b)};
+ const _ro=rootU;rootU=function(u,s){const A=ABX(TAB.cur),nm=TAB.cur;const r=_ro(u,s+(A.st||0));
+  if(nm==='Tangle Line'&&talR('eye'))withAb(null,()=>near(u,6).forEach(o=>_ro(o,s+(A.st||0))))();return r};
+ const _he=hitEnemy;hitEnemy=function(u,amt,opts={}){if(!u||u.dead)return _he(u,amt,opts);
+  const nm=TAB.cur,A=opts.dot||opts.auto?{}:ABX(nm),cr=A.cr||0;
+  if(A.dm)amt*=1+A.dm;
+  if(!opts.dot&&u.markT>0&&talR('windmark'))amt*=1+.05*talR('windmark');
+  if(P.buffs.tamb&&!opts.dot&&(nm==='Quill Stab'||nm==='Smudge')){amt*=1+P.buffs.tamb.f;delete P.buffs.tamb}
+  const unf=!!P.buffs.unfold&&!opts.dot&&!opts.auto,hp0=u.hp;
+  P.crit+=cr;let r;try{r=_he(u,amt,opts)}finally{P.crit-=cr}
+  const dealt=hp0-u.hp;if(opts.dot||!(dealt>0))return r;
+  if(opts.col===0xbfe6f5&&talR('kitemend'))healP(.01*talR('kitemend'));
+  if(u.markT>0&&talR('markedlife')&&!P.dead)P.hp=Math.min(P.maxHp,P.hp+dealt*.03*talR('markedlife'));
+  const burn=(id,f,t)=>addDot(u,dealt*f,{t,id});
+  if(nm==='Paper Dart'&&talR('cinderdart'))burn('cinder',.15*talR('cinderdart'),4);
+  if(nm==='Sear'&&talR('burnlight'))burn('sear',.15*talR('burnlight'),4);
+  if(nm==='Ember Breath'&&talR('burnbreath'))burn('ember',.15*talR('burnbreath'),4);
+  if(nm==='Pounce'&&talR('alpha'))burn('bleed',.4,6);
+  if(unf&&talR('phoenix'))burn('phoenix',.3,4);
+  const jump=f=>{const o=near(u,8)[0];if(o)withAb(null,()=>hitEnemy(o,dealt*f,{col:0xbfe6f5}))()};
+  if(nm==='Gust Arrow'&&talR('chain')&&R()<.2*talR('chain'))jump(.6);
+  if(nm==='Piercing Shot'&&talR('perfect'))jump(.5);
+  if(nm==='Splinter Bolt'&&talR('stormcarve'))jump(.5);
+  if(nm==='Chisel Strike'&&talR('thunderchisel')&&R()<.15*talR('thunderchisel')&&!u.dead)withAb(null,()=>hitEnemy(u,dealt*.5,{col:0x9fd0ff}))();
+  return r};
+ const _hp=healP;healP=function(frac,label){const r=_hp(frac,label);if(P.dead)return r;
+  if(talR('linger')&&(TAB.cur==='Kindle Light'||TAB.cur==='Radiant Burst'))hot(6,P.maxHp*frac*curRankMult*(1+TM.heal)*.1*talR('linger'));
+  if(talR('glowwell'))addCombo(4*talR('glowwell'));return r};
+ const _hu=hurtPlayer;hurtPlayer=function(amt,src){if(P.dead||mode!=='game'||!(amt>0))return _hu(amt,src);
+  const dodge=.04*(talR('smoke')+talR('gustguard'));if(dodge&&R()<dodge){floatText(P,'Miss','x');return}
+  if(P.buffs.tguard)amt*=1-P.buffs.tguard.f;
+  if(talR('golem')&&P.buffs.ward)amt*=.8;
+  if(talR('barkguard')&&totems.some(t=>Math.hypot(P.x-t.x,P.z-t.z)<10))amt*=1-.04*talR('barkguard');
+  const hp0=P.hp,w0=P.buffs.ward?P.buffs.ward.amt:0,sh=!!P.buffs.shield,firm=!!P.buffs.firm;
+  const r=_hu(amt,src);
+  const abs=w0-(P.buffs.ward?P.buffs.ward.amt:0);
+  if(abs>0&&talR('papercut')&&isUnit(src))withAb(null,()=>hitEnemy(src,abs*.25*talR('papercut'),{dot:1}))();
+  if(P.dead||!(P.hp<hp0))return r;
+  if(sh&&talR('rebuke'))gainRes(3*talR('rebuke'));
+  if((sh||firm)&&talR('rampart'))P.hp=Math.min(P.maxHp,P.hp+P.maxHp*.02);
+  if(talR('glowguard'))addCombo(3*talR('glowguard'));
+  if(talR('lighthouse')&&P.combo>=50)P.hp=Math.min(P.maxHp,P.hp+P.maxHp*.01);
+  if(talR('elderox'))P.hp=Math.min(P.maxHp,P.hp+P.maxHp*.015);
+  if(talR('halo')&&isUnit(src)&&dist(P,src)<6+(src.radius||1)&&performance.now()>TAB.haloT){TAB.haloT=performance.now()+1000;withAb(null,()=>hitEnemy(src,(3+P.power*.15)*talR('halo'),{dot:1,col:0xffd36b}))()}
+  if(talR('vow')&&P.hp<P.maxHp*.2&&performance.now()>TAB.vowT){TAB.vowT=performance.now()+90000;healP(.25);floatText(P,'Unbroken Vow','x')}
+  return r};
+ const _rc=recalc;recalc=function(keep){const r=_rc(keep);if(ME.cls==='shapefolder'&&P.form==='wolf'&&talR('fleet'))P.speed*=1+.03*talR('fleet');return r};
+ const _up=updatePlayer;updatePlayer=function(dt){_up(dt);if(mode!=='game')return;
+  for(let i=TAB.dots.length-1;i>=0;i--){const d=TAB.dots[i];if(d.u.dead||P.dead){TAB.dots.splice(i,1);continue}d.acc+=dt;if(d.acc>=1){d.acc-=1;d.left--;withAb(null,()=>hitEnemy(d.u,d.per,{dot:1,col:0xf6a23c}))();if(d.left<=0)TAB.dots.splice(i,1)}}
+  if(talR('deeproots'))for(const tt of totems)if(tt.kind==='root')for(const u of enemiesNear(tt.x,tt.z,10))u.slowF=Math.max(.2,.6-.1*talR('deeproots'));
+  TAB.acc+=dt;if(TAB.acc<1)return;TAB.acc-=1;if(P.dead)return;
+  for(const tt of totems){const inR=Math.hypot(P.x-tt.x,P.z-tt.z)<10;let h=0;
+   if(tt.kind==='sap'&&inR&&talR('pulse'))h+=.01*talR('pulse');
+   if(tt.kind==='root'&&inR&&talR('heartwood'))h+=.01;
+   if(h&&P.hp<P.maxHp){const a=Math.round(P.maxHp*h);P.hp=Math.min(P.maxHp,P.hp+a);floatText(P,'+'+a,'h')}
+   if(tt.kind==='root'&&talR('static')){const u=enemiesNear(tt.x,tt.z,10)[0];if(u)withAb(null,()=>hitEnemy(u,(3+P.power*.2)*talR('static'),{dot:1,col:0x9fd0ff}))()}}};
+ // saves from before v12 hold the old shared-tree ids: refund those points for free
+ const _ew=enterWorld;enterWorld=function(sv){const r=_ew(sv);if(mode==='game'&&P.talents){const ok=new Set(trees(ME.cls).flatMap(t=>t.nodes.map(n=>n.id)));
+  if(Object.keys(P.talents).some(k=>!ok.has(k))){P.talents={};recalc(true);renderTal();save();log('Talents were redesigned, your points were refunded. Press N to spend them again.','lg-sys')}}TAB.dots.length=0;return r};
+}
+
 {let toSel=false;try{toSel=sessionStorage.getItem('inkfold.toSelect')==='1';sessionStorage.removeItem('inkfold.toSelect')}catch(e){}if(toSel)showSelect();else showTitle()}
 requestAnimationFrame(frame);
 }
