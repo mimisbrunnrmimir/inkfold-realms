@@ -6442,7 +6442,7 @@ if(isTouch){
  const _ot=openTrainer;openTrainer=function(){if(P.stealth)leaveStealth();return _ot()};
  const _ew=enterWorld;enterWorld=function(sv){if(P.stealth){P.stealth=false;STM.clear()}return _ew(sv)};
  const _rsp=respawnPlayer;respawnPlayer=function(){if(P.stealth){P.stealth=false;STM.clear()}return _rsp.apply(this,arguments)};
- const _rb=rebuildPlayer;rebuildPlayer=function(){STM.clear();const r=_rb();if(P.stealth)stealthLook(true);return r};
+ const _rb=rebuildPlayer;rebuildPlayer=function(){STM.clear();const r=_rb.apply(this,arguments); /* v13.3: pass 'keep' through, or Shapefolder forms drop at once */if(P.stealth)stealthLook(true);return r};
  const _uh=updateHud;updateHud=function(dt){_uh(dt);if(!P.stealth)return;
   if(ME.cls!=='inkblade'||P.dead||mode!=='game'){leaveStealth();return}
   P.autoAtk=false;if(!P.buffs.veil)P.buffs.veil={t:1e9,stealth:1};if(P.rig){P.rig.g.visible=true;if(!P.rig._st)stealthLook(true)}
