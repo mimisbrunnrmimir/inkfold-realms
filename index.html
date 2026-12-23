@@ -4517,7 +4517,10 @@ const NEXTZ={vale:'Level up in Westwold Woods (7 to 11), Southfold Downs (9 to 1
  function szFinish(id){const Z=SZID[id],o=szs(id),Q=Z.steps[o.s];if(!Q)return;szReward(Z,Q);log('Quest complete: '+esc(Q.title),'lg-q');o.s++;o.a=0;o.c=0;
   if(o.s>=Z.steps.length){toast(FACTIONS[Z.fac].campName,'Your people sent you well. Talk to '+GIVERS[Z.fac].name+' for work in the Vale.');confetti(P.x,P.z,1.5,40)}renderQuest();save()}
  const _ku=killUnit;killUnit=function(u){const was=u.dead;_ku(u);if(was||u.npc)return;
-  for(const Z of SZ){const cur=szCur(Z.id);if(!cur||!cur.o.a||cur.Q.mob!==u.kind)continue;if(cur.Q.kind==='kill')szBump(Z.id);else if(cur.Q.kind==='collect'&&R()<cur.Q.drop)szBump(Z.id)}};
+  for(const Z of SZ){const cur=szCur(Z.id);if(!cur||!cur.o.a||cur.Q.mob!==u.kind)continue;if(cur.Q.kind==='kill')szBump(Z.id);else if(cur.Q.kind==='collect'&&R()<cur.Q.drop){if(u.fake||!u.loot)szBump(Z.id);else{u.loot.items.unshift({id:itemId++,slot:'quest',rar:1,ilvl:u.level,name:cur.Q.item,val:0,pow:0,sta:0,szq:Z.id});u.lootT=Math.max(u.lootT||0,90)}}}};
+ // v13.2: the start-zone quest item is a real loot item; taking it (or Take all) counts it
+ const _tlS=takeLoot;takeLoot=function(u,k){const L=u&&u.loot;if(L&&k!=='c'){const it=L.items[k];if(it&&it.slot==='quest'&&it.szq){L.items.splice(k,1);const cur=szCur(it.szq);if(cur&&cur.o.a&&cur.Q.kind==='collect'&&cur.o.c<cur.Q.need)szBump(it.szq);else log('You no longer need the '+esc(it.name)+'.','lg-sys');return true}}return _tlS(u,k)};
+ const _giS=giveItem;giveItem=function(it){if(it&&it.slot==='quest'&&it.szq){szBump(it.szq);return}return _giS(it)};
  // dialog at a start-zone giver
  function openStartGiver(gv){const id=gv.sgiver,Z=SZID[id],o=szs(id),Q=Z.steps[o.s],d=$('dlg');
   const draw=()=>{const Q=Z.steps[o.s];let h=`<h2>${esc(gv.name)}</h2><p style="color:var(--soft)">${esc(Z.name)}, levels 1 to 5 · step ${Math.min(o.s+1,Z.steps.length)} of ${Z.steps.length}</p>`;
@@ -6210,10 +6213,10 @@ body.touch #joy.on{opacity:1;transition:none}
  canvas.addEventListener('pointerdown',()=>qe.classList.remove('qopen'));
  // ---- touch: attack buttons pick the nearest enemy ahead when you have no usable target ----
  const nearFoe=a=>{const fx=-Math.sin(yaw),fz=-Math.cos(yaw),rg=(a.range||5)+1;let best=null,bs=1e9;
-  for(const u of units){if(u.dead||!isHostile(u))continue;const dx=u.x-P.x,dz=u.z-P.z,d=Math.hypot(dx,dz);if(d>Math.max(rg,30))continue;const s=d*(1.7-(dx*fx+dz*fz)/(d||1))+(d>rg+(u.radius||1)?40:0);if(s<bs){bs=s;best=u}}return best};
+  for(const u of units){if(u.dead||!isHostile(u))continue;const dx=u.x-P.x,dz=u.z-P.z,d=Math.hypot(dx,dz);if(d>rg+(u.radius||1))continue;const s=d*(1.7-(dx*fx+dz*fz)/(d||1))+(d>rg+(u.radius||1)?40:0);if(s<bs){bs=s;best=u}}return best};
  const _ua=useAbility;useAbility=function(i){
   if(MB&&mode==='game'&&!P.dead){const a=ABIL[ME.cls]&&ABIL[ME.cls][i];const t=P.target;
-   if(a&&a.needT&&(!t||t.dead||!isHostile(t))){const u=nearFoe(a);if(u)setTarget(u)}}
+   if(a&&a.needT&&(!t||t.dead||!isHostile(t))&&!window.__fromQueue&&performance.now()-(window.__tgtDiedT||0)>1500){const u=nearFoe(a);if(u)setTarget(u)}}
   return _ua(i)};
  // press feedback + tiny haptic on the combat buttons
  hud.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('#bar .ab,#pbar .ps,#jump,#tgt');if(!b||e.pointerType!=='touch')return;b.classList.add('prs');buzz(8);setTimeout(()=>b.classList.remove('prs'),120)},true);
@@ -6506,6 +6509,28 @@ body.touch.v131tf #toast,body.touch.v131tf #hud #toast{top:calc(var(--st,8px) + 
 /* v13.1: send backpedal to other players */
 {const _ho=mpHeroOut;mpHeroOut=function(){const h=_ho();if(h&&P.back&&isMoving)h.bk=1;return h};
  const _mh=mpHero;mpHero=function(h){const r=_mh(h);if(r&&h&&typeof h==='object')r.bk=h.bk?1:0;return r}}
+
+/* =================== v13.2 (Michael): quest loot for party kills, no auto-target after a kill, tidy phone quest tracker =================== */
+{// a party member's kill: any zone quest item that would have dropped is credited to you directly
+ const _rl=rollLoot;rollLoot=function(u){const L=_rl(u);if(u&&u.fake&&L&&Array.isArray(L.items)){L.items=L.items.filter(it=>{if(it&&it.slot==='quest'){giveItem(it);return false}return true})}return L};
+ // when your target dies: forget any queued ability press, and remember when, so phones don't jump to the next creature
+ const _ku=killUnit;killUnit=function(u){const was=u&&u.dead,tg=u&&u===P.target;const r=_ku.apply(this,arguments);if(tg&&!was){window.__tgtDiedT=performance.now();P.queued=null}return r};
+ const _up=updatePlayer;updatePlayer=function(dt){const q=P.queued;if(q==null)return _up(dt);window.__fromQueue=true;try{return _up(dt)}finally{window.__fromQueue=false}};
+ // phones: the quest tracker is a slim text list under your portrait (top 2 quests), tap it for the full quest log
+ const st=document.createElement('style');st.textContent=`
+body.touch #quest,body.touch #quest.qopen{left:var(--sl);right:auto;top:calc(var(--st) + 66px);width:min(210px,38vw);max-height:none;overflow:visible;padding:0;border:0;border-radius:0;background:none;box-shadow:none;font-size:11.5px;line-height:1.25;
+ text-shadow:0 0 3px #fbf6e9,0 0 3px #fbf6e9,0 0 2px #fbf6e9;color:#2b2320;pointer-events:auto}
+body.touch #quest::after{display:none!important}
+body.touch #quest .qt{border-top:0!important;padding:2px 0!important}
+body.touch #quest .qt+.qt{display:block!important}
+body.touch #quest .qt~.qt~.qt,body.touch #quest .qd,body.touch #quest .zqd,body.touch #quest a,body.touch #quest .qlk,body.touch #quest button{display:none!important}
+body.touch #quest b{font-size:12px!important}body.touch #quest b::after{content:''!important}body.touch #qlogLink{display:none!important}
+body.touch #quest .qp{display:block!important;font-weight:700;color:#4a3a2a}
+@media (orientation:portrait){body.touch #quest,body.touch #quest.qopen{top:calc(var(--st) + 66px);width:min(190px,50vw)}body.touch.hastgt #quest{top:calc(var(--st) + 128px)}}`;document.head.appendChild(st);
+ const qe=$('quest');qe.addEventListener('click',e=>{if(!document.body.classList.contains('touch')||mode!=='game')return;e.preventDefault();e.stopPropagation();qe.classList.remove('qopen');if(typeof toggleQuestLog==='function')toggleQuestLog()},true);
+ const _uh=updateHud;updateHud=function(dt){_uh(dt);if(document.body.classList.contains('touch')){const has=!!(P.target&&!P.target.dead);if(document.body.classList.contains('hastgt')!==has)document.body.classList.toggle('hastgt',has);
+}};
+}
 
 {let toSel=false;try{toSel=sessionStorage.getItem('inkfold.toSelect')==='1';sessionStorage.removeItem('inkfold.toSelect')}catch(e){}if(toSel)showSelect();else showTitle()}
 requestAnimationFrame(frame);
