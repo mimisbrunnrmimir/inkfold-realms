@@ -2,7 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#2b2320">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Inkfold">
+
 <title>Inkfold Realms</title>
 <meta name="claude:search" content="Inkfold Realms is a playable in-browser fantasy role-playing game prototype with a low poly, folded paper craft look. Players pick one of two factions, one of eight races and one of seven classes, including a shapeshifter who turns into an ox, a dragon or a wolf, then explore a valley, fight paper wolves, beetles and an elite bear, finish quests, collect gear and spend points in tank, healer and damage talent trees. It resembles a small single-player slice of a classic online RPG, with keyboard, mouse and touch controls.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -307,11 +313,12 @@ const CLS_ORDER=['warden','inkblade','foldmage','lantern','windcaller','totem'];
 
 /* =================== RENDERER / SCENE =================== */
 const canvas=$('cv');
+const GFX=(()=>{try{const g=localStorage.getItem('inkfold.gfx');return g==='low'||g==='high'?g:'auto'}catch(e){return 'auto'}})(); // v13 graphics setting: auto, low or high
 const renderer=new T.WebGLRenderer({canvas,antialias:!isTouch||devicePixelRatio<2.5});
-renderer.setPixelRatio(Math.min(devicePixelRatio,isTouch?1.5:2));
+renderer.setPixelRatio(Math.min(devicePixelRatio,GFX==='high'?2:GFX==='low'?1.25:isTouch?1.5:2));
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
 // graphics quality tier: phones and coarse pointers get fewer instances and a smaller shadow map
-const GQ=isTouch||devicePixelRatio<1?{lvl:'low',grass:1000,motes:24,reeds:120,pebbles:150,pads:40,shadow:1024,lights:0}:{lvl:'high',grass:3000,motes:60,reeds:300,pebbles:320,pads:80,shadow:2048,lights:1};
+const GQ=(GFX==='auto'?isTouch||devicePixelRatio<1:GFX==='low')?{lvl:'low',grass:1000,motes:24,reeds:120,pebbles:150,pads:40,shadow:1024,lights:0}:{lvl:'high',grass:3000,motes:60,reeds:300,pebbles:320,pads:80,shadow:2048,lights:1};
 const GTIME={value:0};
 const HIQ=GQ.lvl==='high'; // v12: desktop detail tier
 const scene=new T.Scene();
@@ -1486,8 +1493,8 @@ const ABIL={
 };
 /* =================== CLASS TRAINERS (learn and rank up abilities) =================== */
 // Abilities 1-2 are known from the start; 3 at level 2, 4 at level 4, 5 at level 6, bought for marks from the class trainer in camp.
-// Every ability has ranks 1-7 (ranks 2-7 at levels 5, 8, 15, 25, 35, 45). Shapefolder form abilities stay at rank 1. Each rank adds 15% to the ability's damage, healing, shields and effect durations.
-const TR_LV=[1,1,2,4,6],TR_COST=[0,0,10,25,50],RK_LV=[0,0,5,8,15,25,35,45],RK_COST=[0,0,40,90,200,400,700,1000],RANKM=[1,1,1.15,1.3,1.45,1.6,1.75,1.9],MAXRK=7;
+// Every ability has ranks 1-10 (ranks 2-10 at levels 4, 8, 12, 17, 22, 28, 34, 40, 46). Shapefolder form abilities stay at rank 1. Each rank adds 10% to the ability's damage, healing, shields and effect durations.
+const TR_LV=[1,1,2,4,6],TR_COST=[0,0,20,50,90],RK_LV=[0,0,4,8,12,17,22,28,34,40,46],RK_COST=[0,0,60,140,260,450,700,1050,1500,2000,2600],RANKM=[1,1,1.1,1.2,1.3,1.4,1.5,1.6,1.7,1.8,1.9],MAXRK=10; // v13: 10 ranks, +10% each (rank 10 = same top power as old rank 7), pricier
 let curRankMult=1;
 const abKey=a=>a.name.replace(/^Leave /,'');
 function sfParent(key){if(ME.cls!=='shapefolder')return null;for(const f of['ox','dragon','wolf'])if(FORMAB[f].some(x=>x.name===key))return FORMN[f]+' Form';return null}
@@ -1514,16 +1521,16 @@ function trainable(){if(!P.known)return false;return trEntries().some(e=>{const 
  const _ua=useAbility;useAbility=function(i){if(mode==='game'&&!P.dead){const A=ABIL[ME.cls],a=A&&A[i];if(a&&rankOf(a)<1)return err('You have not learned that yet')}return _ua(i)};
 }
 // action bar: padlock on unlearned buttons, rank pips, tooltip lines
-{const st=document.createElement('style');st.textContent=`.ab .lk{position:absolute;inset:0;display:none;place-items:center;background:rgba(43,35,32,.6)}.ab .lk svg{width:24px;height:24px}.ab.locked .lk{display:grid}.ab .rk{position:absolute;right:2px;bottom:2px;display:flex;gap:1px}.ab .rk i{width:5px;height:5px;border:1.5px solid #2b2320;border-radius:50%;background:#fff3d6}.ab .rk i.on{background:#e0a526}
+{const st=document.createElement('style');st.textContent=`.ab .lk{position:absolute;inset:0;display:none;place-items:center;background:rgba(43,35,32,.6)}.ab .lk svg{width:24px;height:24px}.ab.locked .lk{display:grid}.ab .rk{position:absolute;right:2px;bottom:2px;display:flex;gap:1px}.ab .rk i{width:5px;height:5px;border:1.5px solid #2b2320;border-radius:50%;background:#fff3d6}.ab .rk i.on{background:#e0a526}.ab .rk i.n{width:auto;height:auto;border-radius:4px;background:#e0a526;font:800 10px/12px Nunito;padding:0 3px;color:#2b2320}
 #trn{left:50%;top:50%;transform:translate(-50%,-50%);width:min(500px,94vw);max-height:min(640px,calc(100% - 40px))}#trn .th{display:flex;justify-content:space-between;align-items:center;gap:8px;position:sticky;top:-14px;background:var(--card);padding:4px 0 6px;z-index:1}#trn h2{font-size:22px}
 .trow{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;border-top:1.5px dashed #d9cbb0}.trow .ti{width:44px;height:44px;border:2px solid var(--ink);border-radius:6px;background:#fff3d6;display:grid;place-items:center}.trow .ti svg{width:30px;height:30px}.trow.sub{padding-left:22px}
 .trow b{display:block}.trow small{display:block;color:var(--soft);font-weight:700;font-size:12.5px}.trow button{min-height:44px;padding:6px 10px;border:2px solid var(--ink);border-radius:5px;background:var(--acc);font-weight:800;font-size:13px;white-space:nowrap}.trow button:disabled{background:#e8dcc4;color:#7a6f63;cursor:not-allowed}.trow .mx{font-weight:800;font-size:13px;color:#3d8a2f}`;document.head.appendChild(st);
  const lock='<svg viewBox="0 0 32 32"><rect x="7" y="14" width="18" height="14" rx="2" fill="#f2c14e" stroke="#2b2320" stroke-width="2"/><path d="M11 14v-4a5 5 0 0 1 10 0v4" fill="none" stroke="#f4ecd8" stroke-width="3"/></svg>';
  const _bb=buildBar;buildBar=function(){_bb();const A=ABIL[ME.cls];[...$('bar').children].forEach((el,i)=>{const a=A[i];if(!a)return;el.insertAdjacentHTML('beforeend',`<span class="lk">${lock}</span><span class="rk"></span>`);
   el.addEventListener('pointerenter',e=>{if(e.pointerType==='touch')return;const tp=$('tip');if(tp.classList.contains('hide'))return;const r=rankOf(a);const en=trEntries().find(x=>x.key===abKey(a));
-   tp.insertAdjacentHTML('beforeend',r<1?`<br><b style="font-size:13px;color:#b8322a">${en&&en.par?'Comes with '+esc(en.par):'Learn from your class trainer at level '+(en?en.lv:1)}</b>`:`<br><span style="color:#a8641a;font-weight:800">Rank ${r}${r>1?': +'+(r-1)*15+'%':''}</span>`)})});updateBar()};
+   tp.insertAdjacentHTML('beforeend',r<1?`<br><b style="font-size:13px;color:#b8322a">${en&&en.par?'Comes with '+esc(en.par):'Learn from your class trainer at level '+(en?en.lv:1)}</b>`:`<br><span style="color:#a8641a;font-weight:800">Rank ${r} of ${MAXRK}${r>1?': +'+Math.round((RANKM[r]-1)*100)+'%':''}</span>`)})});updateBar()};
  const _ub=updateBar;updateBar=function(){_ub();const A=ABIL[ME.cls];[...$('bar').children].forEach((el,i)=>{const a=A[i];if(!a)return;const r=rankOf(a);el.classList.toggle('locked',r<1);if(r<1)el.classList.add('no');
-  const rk=el.querySelector('.rk');if(rk){const h=r>1?Array.from({length:MAXRK},(_,j)=>`<i class="${j<r?'on':''}"></i>`).join(''):'';if(rk.dataset.h!==h){rk.dataset.h=h;rk.innerHTML=h}}})};
+  const rk=el.querySelector('.rk');if(rk){const h=r>1?`<i class="n">R${r}</i>`:'';if(rk.dataset.h!==h){rk.dataset.h=h;rk.innerHTML=h}}})};
 }
 // trainer NPCs, one per camp
 const TRAINERS={};
@@ -1543,14 +1550,14 @@ function openTrainer(){const tr=TRAINERS[ME.fac];if(!tr||tr.dead)return;if(dist(
 function renderTrainer(){const el=$('trn');if(!el)return;const C=CLASSES[ME.cls],tr=TRAINERS[ME.fac];
  const rows=trEntries().map(e=>{const r=rankOf(e.a),s=nextStep(e);let st,btn;
   if(e.par&&!P.known[e.par]){st='Comes with '+e.par;btn=''}
-  else{st=r?'Rank '+r+(r>1?' (+'+(r-1)*15+'%)':'')+(e.par?' · '+e.par:''):'Not learned';
+  else{st=r?'Rank '+r+' of '+MAXRK+(r>1?' (+'+Math.round((RANKM[r]-1)*100)+'%)':'')+(e.par?' · '+e.par:''):'Not learned';
    if(!s)btn='<span class="mx">Max rank</span>';
    else{const lab=s.op==='learn'?(s.cost?'Learn · '+s.cost+' marks':'Learn (free)'):'Rank '+s.r+' · '+s.cost+' marks';const ok=P.level>=s.lv&&P.coins>=s.cost;
     btn=`<button data-k="${esc(e.key)}" ${ok?'':'disabled'}>${P.level<s.lv?(s.op==='learn'?'Learn':'Rank '+s.r)+' at level '+s.lv:lab}</button>`}}
   return `<div class="trow${e.par?' sub':''}" data-t="${esc(e.key)}"><span class="ti">${svg(e.a.icon)}</span><div><b>${esc(e.a.name.replace(/^Leave /,''))}</b><small>${esc(st)}</small></div>${btn}</div>`}).join('');
  el.innerHTML=`<div class="th"><h2>${esc(tr?tr.name.replace(/^Trainer: /,''):'Trainer')}</h2><button class="opt" id="trnX" style="min-height:40px;padding:2px 12px">Close</button></div>
  <div style="font-size:13px;font-weight:700;color:var(--soft)">${esc(C.name)} training · you are level ${P.level} · ${P.coins} marks</div>
- <p class="note" style="margin:6px 0 4px">${ME.cls==='shapefolder'?'New forms and abilities open at levels 2, 3 and 4. Form abilities come with their form.':'New abilities open at levels 2, 4 and 6.'} Ranks 2 to 7 open at levels 5, 8, 15, 25, 35 and 45; each rank adds 15% to the ability's damage, healing, shields and effect durations.</p>${rows}`;
+ <p class="note" style="margin:6px 0 4px">${ME.cls==='shapefolder'?'New forms and abilities open at levels 2, 3 and 4. Form abilities come with their form.':'New abilities open at levels 2, 4 and 6.'} Ranks 2 to 10 open at levels 4, 8, 12, 17, 22, 28, 34, 40 and 46; each rank adds 10% to the ability's damage, healing, shields and effect durations.</p>${rows}`;
  $('trnX').addEventListener('click',closeTrainer);
  el.querySelectorAll('.trow').forEach(row=>{const e=trEntries().find(x=>x.key===row.dataset.t);if(e)tipOn(row,()=>`<b>${esc(e.a.name.replace(/^Leave /,''))}</b>${esc(e.a.desc)}`,'')});
  el.querySelectorAll('button[data-k]').forEach(b=>b.addEventListener('click',()=>{const e=trEntries().find(x=>x.key===b.dataset.k);if(!e)return;const s=nextStep(e);if(!s)return;
@@ -1561,7 +1568,7 @@ function renderTrainer(){const el=$('trn');if(!el)return;const C=CLASSES[ME.cls]
 // hooks: saving, entering the world, level-up hint, clicks, per-frame markers
 {const _ms=makeSave;makeSave=function(){const s=_ms();s.known=P.known;return s};
  const _ew=enterWorld;enterWorld=function(sv){const cls=sv&&sv.me?sv.me.cls:ME.cls,lvl=sv?clamp(sv.level|0,1,LCAP):1;let k=null;
-  if(sv&&sv.known&&typeof sv.known==='object'&&!Array.isArray(sv.known)){k={};for(const [n,r] of Object.entries(sv.known))if(n.length<=40)k[n]=clamp(r|0,1,3)}
+  if(sv&&sv.known&&typeof sv.known==='object'&&!Array.isArray(sv.known)){k={};for(const [n,r] of Object.entries(sv.known))if(n.length<=40)k[n]=clamp(r|0,1,MAXRK)}
   P.known=k||defaultKnown(cls,lvl);closeTrainer();const r=_ew(sv);
   if(mode==='game'){buildBar();if(!sv)log('Your class trainer in camp (book marker) teaches new abilities and ranks as you level up.','lg-q')}return r};
  const _gx=gainXp;gainXp=function(n){const l0=P.level;_gx(n);if(P.level>l0&&mode==='game'&&trainable())log('New training available at your class trainer.','lg-q')};
@@ -1575,7 +1582,7 @@ function renderTrainer(){const el=$('trn');if(!el)return;const C=CLASSES[ME.cls]
   for(const k in TRAINERS){const tr=TRAINERS[k],m=tr.tmark;m.visible=!tr.dead&&!isHostile(tr);m.material=hot&&k===ME.fac?BOOK.hot:BOOK.plain;m.position.y=3.9+bob}
   const el=$('trn');if(el&&!el.classList.contains('hide')){const tr=TRAINERS[ME.fac];if(!tr||tr.dead||dist(P,tr)>8||P.dead)closeTrainer()}};
  addEventListener('keydown',e=>{if(e.code==='Escape')closeTrainer()});
- const hb=document.querySelector('#help tbody');if(hb)hb.insertAdjacentHTML('beforeend','<tr><td>Trainer</td><td>Your class trainer (book marker in camp) teaches new abilities at levels 2, 4 and 6 and ranks 2 to 7 at levels 5, 8, 15, 25, 35 and 45, for marks. Press F near them, right-click or tap them.</td></tr>');
+ const hb=document.querySelector('#help tbody');if(hb)hb.insertAdjacentHTML('beforeend','<tr><td>Trainer</td><td>Your class trainer (book marker in camp) teaches new abilities at levels 2, 4 and 6 and ranks 2 to 10 at levels 4, 8, 12, 17, 22, 28, 34, 40 and 46, for marks. Press F near them, right-click or tap them.</td></tr>');
 }
 
 function useAbility(i){
@@ -3023,7 +3030,7 @@ function updatePlayer(dt){
  if(P.clearT>0){P.clearT-=dt;if(P.clearT<=0&&P.target&&P.target.dead)setTarget(null)}P.relightT=Math.max(0,P.relightT-dt);
  P.combatT=Math.max(0,P.combatT-dt);const inCombat=P.combatT>0||units.some(u=>u.state==='chase');
  if(!P.dead){
-  if(!inCombat)P.hp=Math.min(P.maxHp,P.hp+P.maxHp*.035*dt);
+  if(!inCombat)P.hp=Math.min(P.maxHp,P.hp+P.maxHp*.0175*dt); // v13: half as fast (was 3.5%/s)
   if(C.res.regen){let r=C.res.regen*(C.res.mana?(1+P.level*.1):1);if(!inCombat&&C.res.mana)r*=2;if(ME.cls==='windcaller'&&!isMoving)r*=1.6;gainRes(r*(1+TM.regen)*dt)}
   if(C.res.decay&&!inCombat)gainRes(-C.res.decay*dt);
   if(C.combo&&!C.combo.bar){if(!inCombat&&P.combo>0){P.comboT=(P.comboT||0)+dt;if(P.comboT>=4){P.comboT=0;P.combo=Math.max(0,Math.ceil(P.combo)-1)}}else P.comboT=0}
@@ -4938,7 +4945,7 @@ const VILLAGES=[];
   DN.base={hemi:hemi.intensity,hs:hemi.color.clone(),hg:hemi.groundColor.clone(),sun:sun.intensity,sc:sun.color.clone(),fill:fill.intensity,bg:new T.Color(PAPER),sk}}
  const NIGHT=new T.Color(0x5a6688),NSUN=new T.Color(0x9ab0e8),NSKY=new T.Color(0x56607e),tc=new T.Color(),wDay=new T.Color(0xa88a5a),wNight=new T.Color(0xffcf6a);
  function dayNight(){const inside=P.inst||(typeof DG_ENV!=='undefined'&&DG_ENV.on)||(typeof XENV!=='undefined'&&XENV.cur);
-  const cyc=(Date.now()/1000/1200)%1,x=.5-.5*Math.cos(cyc*6.283),n=sstep(.55,.85,x);DN.n=n;window.NIGHT_K=n;
+  const cyc=(Date.now()/1000/10152)%1,x=.5-.5*Math.cos(cyc*6.283),n=sstep(.55,.85,x);DN.n=n;window.NIGHT_K=n;
   VWIN.color.copy(wDay).lerp(wNight,sstep(.15,.6,n));if(inside)return;dnBase();const B=DN.base;
   hemi.intensity=B.hemi*(1-.32*n);hemi.color.copy(B.hs).lerp(NSUN,.55*n);hemi.groundColor.copy(B.hg).lerp(NIGHT,.4*n);
   sun.intensity=B.sun*(1-.62*n);sun.color.copy(B.sc).lerp(NSUN,.7*n);fill.intensity=B.fill*(1+.6*n);
@@ -6068,6 +6075,368 @@ if($('tDl'))$('tDl').addEventListener('click',()=>dlW.classList.toggle('hide'));
   return _heA(u,amt,opts)};
  const _hpA=hurtPlayer;hurtPlayer=function(amt,src){if(amt>0&&src&&!src.isPlayer&&units.includes(src))amt*=1.05*1.05*1.15*(1+Math.min(50,src.level|0)*.004);return _hpA(amt,src)}; // damage: +5%, +5%, +15%
  window.MOB_AVOID=avoidChance;
+}
+
+/* ---- v13 (Michael): phones play like a mobile game: floating joystick, round combat cluster, compact HUD, ☰ drawer, pinch zoom, haptics. Desktop is unchanged. ---- */
+{const MB=isTouch;
+ const st=document.createElement('style');st.textContent=`
+body.touch{--sl:max(10px,env(safe-area-inset-left));--sr:max(10px,env(safe-area-inset-right));--st:max(8px,env(safe-area-inset-top));--sb:max(10px,env(safe-area-inset-bottom))}
+body.touch #hud{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+body.touch #hud input,body.touch #hud textarea{-webkit-user-select:text;user-select:text;touch-action:auto}
+body.touch #hud .panel,body.touch #hud .panel *{touch-action:pan-y}
+body.touch #cv{touch-action:none}
+body.touch #pf{left:var(--sl);top:var(--st);width:176px;padding:5px 8px;border-radius:12px}
+body.touch #pf .fr-top{font-size:13px}body.touch #pf .lv{font-size:11px;padding:0 5px}
+body.touch #pf .bar{height:12px;margin-top:3px}body.touch #pf .bar span{font-size:9.5px;line-height:10px}
+body.touch #pf .pips{margin-top:3px}body.touch #pf .bufs{margin-top:2px}
+body.touch #tf{left:50%;transform:translateX(-50%);top:var(--st);width:180px;padding:5px 8px;border-radius:12px}
+body.touch #tf .fr-top{font-size:13px}body.touch #tf .bar{height:12px;margin-top:3px}body.touch #tf .bar span{font-size:9.5px;line-height:10px}
+body.touch #menu{display:none!important}
+body.touch #mini{right:var(--sr);top:var(--st);width:auto;padding:4px;border-radius:50%;aspect-ratio:1;display:grid;place-items:center;pointer-events:auto;cursor:pointer}
+body.touch #mini canvas{width:84px;height:84px;border-radius:50%}
+body.touch #zone{position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);font-size:10px;max-width:110px;background:var(--card);border:2px solid var(--ink);border-radius:9px;padding:0 6px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mMore{display:none}
+body.touch #mMore{display:grid;place-items:center;position:absolute;top:var(--st);right:calc(var(--sr) + 104px);width:46px;height:46px;border:2px solid var(--ink);border-radius:50%;background:var(--card);font:800 22px Grandstander;box-shadow:2px 3px 0 rgba(43,35,32,.28);pointer-events:auto;padding:0}
+body.touch #mMore .dot{right:-3px;top:-3px}
+body.touch #quest{right:var(--sr);top:calc(var(--st) + 112px);width:min(200px,42vw);max-height:30px;overflow:hidden;padding:4px 10px;border-radius:15px;font-size:12px;cursor:pointer}
+body.touch #quest.qopen{max-height:min(46vh,260px);overflow:auto;border-radius:10px}
+body.touch #quest:not(.qopen) .qt~*,body.touch #quest:not(.qopen) .qp{display:none}
+body.touch #quest:not(.qopen)::after{content:'▾';position:absolute;right:8px;top:5px;font-weight:800}
+body.touch #bottom{left:0;right:0;bottom:0;width:auto;max-width:none;transform:none;display:block;pointer-events:none}
+body.touch #barrow{display:block}
+body.touch #xp{position:fixed;left:0;right:0;bottom:0;width:auto;height:5px;border:0;border-top:1px solid var(--ink);border-radius:0;z-index:3}
+body.touch #bar{background:none;border:0;box-shadow:none;padding:0;display:block}
+body.touch #bar .ab{position:fixed;border-radius:50%;width:54px;height:54px;border-width:2px;box-shadow:2px 3px 0 rgba(43,35,32,.3);pointer-events:auto;touch-action:none;transition:transform .08s}
+body.touch #bar .ab:active,body.touch #bar .ab.prs{transform:scale(.9)}
+body.touch #bar .ab svg{width:30px;height:30px}
+body.touch #bar .ab .k{display:none}
+body.touch #bar .ab .rk{left:50%;right:auto;bottom:3px;transform:translateX(-50%)}
+body.touch #bar .ab:nth-child(1){width:80px;height:80px;right:calc(var(--sr) + 14px);bottom:calc(var(--sb) + 14px);border-width:3px}
+body.touch #bar .ab:nth-child(1) svg{width:46px;height:46px}
+body.touch #bar .ab:nth-child(2){right:calc(var(--sr) + 108px);bottom:calc(var(--sb) + 27px)}
+body.touch #bar .ab:nth-child(3){right:calc(var(--sr) + 96px);bottom:calc(var(--sb) + 92px)}
+body.touch #bar .ab:nth-child(4){right:calc(var(--sr) + 41px);bottom:calc(var(--sb) + 121px)}
+body.touch #bar .ab:nth-child(5){right:calc(var(--sr) + 170px);bottom:calc(var(--sb) + 76px)}
+body.touch #bar .ab:nth-child(6){right:calc(var(--sr) + 158px);bottom:calc(var(--sb) + 140px)}
+body.touch #bar .ab:nth-child(n+7){right:calc(var(--sr) + 100px);bottom:calc(var(--sb) + 160px)}
+body.touch #jump{right:calc(var(--sr) + 6px);bottom:calc(var(--sb) + 184px);width:50px;height:50px;font-size:11px;box-shadow:2px 3px 0 rgba(43,35,32,.3)}
+body.touch #tgt{right:calc(var(--sr) + 172px);bottom:calc(var(--sb) + 12px);width:50px;height:50px;font-size:11px;box-shadow:2px 3px 0 rgba(43,35,32,.3)}
+body.touch #pbar{position:fixed;left:auto;right:calc(var(--sr) + 232px);bottom:calc(var(--sb) + 10px);padding:0;gap:6px;background:none;border:0;box-shadow:none;display:flex;flex-direction:column-reverse}
+body.touch #pbar .ps{width:44px;height:44px;border-radius:50%;box-shadow:2px 2px 0 rgba(43,35,32,.25)}
+body.touch #pbar .ps .k{display:none}body.touch #pbar .ps.empty{opacity:.55}
+body.touch #cast{bottom:calc(var(--sb) + 200px)}
+#joyz{display:none}
+body.touch #joyz{display:block;position:absolute;left:0;top:96px;bottom:0;width:42%;pointer-events:auto;touch-action:none}
+body.touch #joy{left:calc(var(--sl) + 26px);bottom:calc(var(--sb) + 26px);width:120px;height:120px;opacity:.55;pointer-events:none;transition:opacity .15s}
+body.touch #joy.on{opacity:1;transition:none}
+#mDrawer{left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,94vw);max-height:calc(100% - 24px);overflow:auto}
+#mDrawer h2{font-size:20px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center}
+#mDrawer .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+#mDrawer .tile{position:relative;min-height:76px;border:2px solid var(--ink);border-radius:12px;background:#fff3d6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:800 12.5px Nunito;padding:6px 4px;box-shadow:2px 3px 0 rgba(43,35,32,.22)}
+#mDrawer .tile .ic{font-size:24px;line-height:1;font-family:Grandstander,sans-serif}
+#mDrawer .tile.off{background:#e8dcc4;color:#7a6f63}
+#mDrawer .tile .dot{right:-4px;top:-4px}
+#rotHint{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);width:min(300px,86vw);text-align:center;padding:14px;z-index:20;pointer-events:auto}
+#rotHint .ph{font-size:40px;display:inline-block;animation:rotph 1.6s ease-in-out infinite}
+@keyframes rotph{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait){
+ body.touch #tf{left:var(--sl);transform:none;top:calc(var(--st) + 76px);width:176px}
+ body.touch #joyz{top:46%;width:50%}
+ body.touch #quest{width:min(180px,46vw)}
+ body.touch #pbar{right:calc(var(--sr) + 9px);bottom:calc(var(--sb) + 246px)}
+}
+@media (max-height:340px){body.touch #bar .ab:nth-child(4){bottom:calc(var(--sb) + 112px)}body.touch #jump{bottom:calc(var(--sb) + 166px)}}
+`;document.head.appendChild(st);
+ const hud=$('hud');
+ // ---- floating joystick: touch anywhere on the left side; a quick tap there still picks (targets/talks) like a canvas tap ----
+ const jz=document.createElement('div');jz.id='joyz';hud.insertBefore(jz,hud.firstChild);
+ const joy=$('joy'),kn=$('knob');let jc=null;
+ const jset=e=>{let x=(e.clientX-jc.x)/60,y=(e.clientY-jc.y)/60;const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}JOY.x=x;JOY.y=y;kn.style.transform=`translate(${x*36}px,${y*36}px)`};
+ jz.addEventListener('pointerdown',e=>{if(JOY.id!=null||mode!=='game')return;e.preventDefault();JOY.id=e.pointerId;try{jz.setPointerCapture(e.pointerId)}catch(_){}
+  jc={x:e.clientX,y:e.clientY,t:performance.now(),moved:false};joy.style.left=(e.clientX-60)+'px';joy.style.top=(e.clientY-60)+'px';joy.style.bottom='auto';joy.classList.add('on');jset(e)});
+ jz.addEventListener('pointermove',e=>{if(JOY.id!==e.pointerId||!jc)return;if(Math.hypot(e.clientX-jc.x,e.clientY-jc.y)>8)jc.moved=true;jset(e)});
+ const jend=e=>{if(JOY.id!==e.pointerId)return;const c=jc;JOY.id=null;JOY.x=JOY.y=0;jc=null;kn.style.transform='';joy.classList.remove('on');joy.style.left=joy.style.top=joy.style.bottom='';
+  if(e.type==='pointerup'&&c&&!c.moved&&performance.now()-c.t<350&&mode==='game')pick(e.clientX,e.clientY,true)};
+ jz.addEventListener('pointerup',jend);jz.addEventListener('pointercancel',jend);
+ // ---- pinch to zoom on the camera side ----
+ const tp=new Map();let pd=0;
+ const pz=e=>{if(e.pointerType!=='touch'||!tp.has(e.pointerId))return;tp.set(e.pointerId,{x:e.clientX,y:e.clientY});if(tp.size===2){const [a,b]=[...tp.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(pd)camD=clamp(camD-(d-pd)*.03,4,24);pd=d}};
+ canvas.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')return;tp.set(e.pointerId,{x:e.clientX,y:e.clientY});if(tp.size===2){pd=0;drag=null}});
+ addEventListener('pointermove',pz,true);
+ const pup=e=>{if(tp.delete(e.pointerId))pd=0};addEventListener('pointerup',pup,true);addEventListener('pointercancel',pup,true);
+ // ---- ☰ drawer of large tiles, built from the menu buttons at open time ----
+ const mm=document.createElement('button');mm.id='mMore';mm.setAttribute('aria-label','Menu');mm.innerHTML='☰<span class="dot hide" id="moreDot"></span>';hud.insertBefore(mm,$('dlg'));
+ const dr=document.createElement('div');dr.id='mDrawer';dr.className='card panel hide';hud.appendChild(dr);
+ const IC={mBag:'🎒',mTal:'✨',mSheet:'👤',mHelp:'❔',mSay:'🗣️',mCraft:'🔨',mMap:'🗺️',mFull:'⛶',mLog:'💬',mOut:'⏏'};
+ const NM={mBag:'Satchel',mTal:'Talents',mSheet:'Character',mHelp:'Help',mSay:'Chat',mCraft:'Crafting',mMap:'World map',mFull:'Fullscreen',mLog:'Log',mOut:'Heroes'};
+ const hap=()=>localStorage.getItem('inkfold.haptics')!=='0';
+ const buzz=p=>{if(MB&&hap()&&navigator.vibrate)try{navigator.vibrate(p)}catch(_){}};
+ const closeDr=()=>dr.classList.add('hide');
+ const qlog=()=>{if(typeof toggleQuestLog==='function')toggleQuestLog();else dispatchEvent(new KeyboardEvent('keydown',{code:'KeyJ',key:'j'}))};
+ function renderDr(){const bs=[...document.querySelectorAll('#menu button')].filter(b=>b.id&&b.id!=='mMore');
+  const t=bs.map(b=>{const lab=NM[b.id]||(b.title||b.textContent||'').replace(/\s*\(.*\)\s*$/,'').trim()||b.textContent;const dot=b.querySelector('.dot:not(.hide)');
+   return `<button class="tile" data-m="${esc(b.id)}"><span class="ic">${IC[b.id]||esc(b.textContent.trim().slice(0,2))}</span>${esc(lab)}${dot?'<span class="dot">'+esc(dot.textContent)+'</span>':''}</button>`});
+  t.splice(1,0,'<button class="tile" data-x="q"><span class="ic">📜</span>Quests</button>');
+  t.push(`<button class="tile${hap()?'':' off'}" data-x="h"><span class="ic">📳</span>Vibration ${hap()?'on':'off'}</button>`);
+  dr.innerHTML=`<h2>Menu<button class="opt" id="mDrX" style="min-height:44px;padding:2px 14px">Close</button></h2><div class="grid">${t.join('')}</div>`;
+  $('mDrX').addEventListener('click',closeDr);
+  dr.querySelectorAll('.tile').forEach(el=>el.addEventListener('click',()=>{
+   if(el.dataset.x==='h'){localStorage.setItem('inkfold.haptics',hap()?'0':'1');buzz(20);renderDr();return}
+   closeDr();if(el.dataset.x==='q'){qlog();return}const o=$(el.dataset.m);if(o)o.click()}))}
+ mm.addEventListener('click',()=>{if(dr.classList.contains('hide')){for(const p of hud.querySelectorAll('.panel:not(.hide)'))if(p.id!=='dead')p.classList.add('hide');renderDr();dr.classList.remove('hide')}else closeDr()});
+ addEventListener('keydown',e=>{if(e.code==='Escape')closeDr()});
+ // minimap opens the world map; the quest pill expands on tap and folds away again
+ $('mini').addEventListener('click',e=>{if(!document.body.classList.contains('touch')||mode!=='game')return;const m=$('mMap');if(m)m.click()});
+ const qe=$('quest');let qT=0;
+ qe.addEventListener('click',e=>{if(!document.body.classList.contains('touch'))return;if(!qe.classList.contains('qopen')){e.preventDefault();e.stopPropagation();qe.classList.add('qopen')}qT=performance.now()},true);
+ canvas.addEventListener('pointerdown',()=>qe.classList.remove('qopen'));
+ // ---- touch: attack buttons pick the nearest enemy ahead when you have no usable target ----
+ const nearFoe=a=>{const fx=-Math.sin(yaw),fz=-Math.cos(yaw),rg=(a.range||5)+1;let best=null,bs=1e9;
+  for(const u of units){if(u.dead||!isHostile(u))continue;const dx=u.x-P.x,dz=u.z-P.z,d=Math.hypot(dx,dz);if(d>Math.max(rg,30))continue;const s=d*(1.7-(dx*fx+dz*fz)/(d||1))+(d>rg+(u.radius||1)?40:0);if(s<bs){bs=s;best=u}}return best};
+ const _ua=useAbility;useAbility=function(i){
+  if(MB&&mode==='game'&&!P.dead){const a=ABIL[ME.cls]&&ABIL[ME.cls][i];const t=P.target;
+   if(a&&a.needT&&(!t||t.dead||!isHostile(t))){const u=nearFoe(a);if(u)setTarget(u)}}
+  return _ua(i)};
+ // press feedback + tiny haptic on the combat buttons
+ hud.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('#bar .ab,#pbar .ps,#jump,#tgt');if(!b||e.pointerType!=='touch')return;b.classList.add('prs');buzz(8);setTimeout(()=>b.classList.remove('prs'),120)},true);
+ // haptics: big hits and level ups
+ const _hu=hurtPlayer;hurtPlayer=function(amt,src){const h0=P.hp;const r=_hu(amt,src);if(MB&&h0-P.hp>P.maxHp*.12)buzz(P.hp<=0?[60,40,90]:28);return r};
+ const _gx=gainXp;gainXp=function(n){const l0=P.level;const r=_gx(n);if(MB&&P.level>l0)buzz([40,50,40,50,80]);return r};
+ // per frame: talent dot on ☰, strip keyboard hints, auto-fold the quest pill
+ const _uh=updateHud;updateHud=function(dt){_uh(dt);if(!MB)return;const td=$('talDot');$('moreDot').classList.toggle('hide',!(td&&!td.classList.contains('hide')));
+  if(qe.classList.contains('qopen')&&performance.now()-qT>9000&&!qe.matches(':hover'))qe.classList.remove('qopen')};
+ if(MB){const strip=()=>{const w=document.createTreeWalker(qe,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){const v=n.nodeValue.replace(/\s*\((?:[A-Z]|Enter|F11|Esc)\)/g,'');if(v!==n.nodeValue)n.nodeValue=v}};
+  new MutationObserver(strip).observe(qe,{childList:true,subtree:true,characterData:true});strip()}
+ // portrait: a one-time hint to turn the phone sideways
+ const rot=()=>{if(!MB||mode!=='game'||innerHeight<=innerWidth||sessionStorage.getItem('inkfold.rotHint'))return;sessionStorage.setItem('inkfold.rotHint','1');
+  const h=document.createElement('div');h.id='rotHint';h.className='card';h.innerHTML='<div class="ph">📱</div><h2 style="margin:6px 0">Turn your phone sideways</h2><p class="note" style="margin:0 0 10px">Inkfold Realms plays best in landscape. Portrait still works.</p><button class="go" style="min-height:44px;padding:4px 18px">Got it</button>';
+  hud.appendChild(h);const x=()=>h.remove();h.querySelector('button').addEventListener('click',x);setTimeout(x,9000)};
+ const _ew=enterWorld;enterWorld=function(sv){const r=_ew(sv);setTimeout(rot,1200);return r};
+ addEventListener('orientationchange',()=>{const h=$('rotHint');if(h)h.remove()});
+}
+/* =================== v13 PHONES: panels as full-screen sheets, back button, title/select fit, adaptive resolution =================== */
+// Everything here only acts on touch devices (isTouch / body.touch); a computer with a mouse is unchanged.
+{const BIG=['bag','tal','trn','sheet','vend','qlog','craft','wmap','help','dngw'],SMALL=['dlg','lootw'],ALL=BIG.concat(SMALL);
+ const CLOSER={bag:'bagX',tal:'talX',trn:'trnX',sheet:'sheetX',wmap:'wmX',craft:'crX',vend:'vX',qlog:'qlX',help:'helpX'};
+ const sel=a=>a.map(i=>'body.touch #'+i).join(',');
+ const st=document.createElement('style');st.textContent=`
+body.touch{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+body.touch input,body.touch textarea{-webkit-user-select:text;user-select:text}
+${sel(BIG)}{position:fixed!important;left:calc(env(safe-area-inset-left,0px) + 6px)!important;right:calc(env(safe-area-inset-right,0px) + 6px)!important;top:calc(env(safe-area-inset-top,0px) + 6px)!important;bottom:calc(env(safe-area-inset-bottom,0px) + 6px)!important;
+ width:auto!important;max-width:none!important;height:auto!important;max-height:none!important;transform:none!important;overflow-y:auto!important;overflow-x:hidden!important;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;z-index:30!important;padding:14px 16px 22px 16px!important;border-radius:12px!important;font-size:15px}
+@media (orientation:portrait){${sel(BIG)}{top:calc(env(safe-area-inset-top,0px) + 7vh)!important;bottom:0!important;left:0!important;right:0!important;border-radius:16px 16px 0 0!important;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 22px)!important}}
+${sel(SMALL)}{position:fixed!important;left:calc(env(safe-area-inset-left,0px) + 8px)!important;right:calc(env(safe-area-inset-right,0px) + 8px)!important;bottom:calc(env(safe-area-inset-bottom,0px) + 8px)!important;top:auto!important;transform:none!important;width:auto!important;max-width:560px;margin:0 auto;max-height:72%!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;z-index:30!important;padding:14px 16px 18px!important;font-size:15px}
+${sel(ALL.map(i=>i+' button'))}{min-height:44px}
+body.touch #wmap canvas{max-width:min(100%,calc(100vh - 110px));margin:0 auto}
+body.touch .trow{padding:9px 0}body.touch .trow button{min-height:48px;padding:6px 12px}
+${Object.values(CLOSER).map(i=>'body.touch #'+i).join(',')}{display:none!important}
+#mX{display:none;position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);right:calc(env(safe-area-inset-right,0px) + 10px);z-index:40;width:48px;height:48px;border:2.5px solid var(--ink);border-radius:50%;background:var(--acc);font:900 24px/1 Nunito,sans-serif;color:var(--ink);box-shadow:3px 3px 0 rgba(43,35,32,.35);pointer-events:auto;touch-action:manipulation}
+@media (orientation:portrait){#mX{top:calc(env(safe-area-inset-top,0px) + 7vh + 8px)}}
+body.touch.mPanel #mX{display:block}
+body.touch.mPanel.mSmall #mX{display:none}
+body.touch.logOpen #log{position:fixed!important;left:calc(env(safe-area-inset-left,0px) + 6px)!important;right:calc(env(safe-area-inset-right,0px) + 64px)!important;top:calc(env(safe-area-inset-top,0px) + 6px)!important;width:auto!important;height:min(58vh,420px)!important;z-index:30!important;font-size:14px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+body.touch.logOpen.mPanel #mX{display:block}
+body.touch #help tr.kb{display:none}
+body.touch #tDl,body.touch #title .hint{display:none!important}
+body.touch #tEnter{min-height:78px;min-width:min(360px,84vw);font-size:32px}
+body.touch #csel .big,body.touch #create .big{min-height:56px}
+body.touch #csel .chr{min-height:56px}
+@media (max-height:500px){
+ #title{padding:2vh 16px 3vh!important}#title .logo h1{font-size:clamp(34px,7vw,64px)!important}#title .logo p{margin-top:4px}#title .logo .vs{margin-top:6px}
+ #csel,#create{left:calc(env(safe-area-inset-left,0px) + 8px)!important;top:8px!important;bottom:8px!important;width:min(420px,52vw)!important;height:auto!important;padding:10px 14px 0!important}
+ #csel h1,#create h1{font-size:24px!important}#csel .sub,#create .sub{display:none}#create h3{margin:10px 0 6px}
+ #chPlay,#create #enter{position:sticky;bottom:0;z-index:2;box-shadow:0 -8px 10px var(--card)}#create .note{display:none}#create{padding-bottom:10px!important}
+}`;document.head.appendChild(st);
+ if(isTouch)document.body.classList.add('touch');
+ const X=document.createElement('button');X.id='mX';X.textContent='✕';X.setAttribute('aria-label','Close');X.title='Close';document.body.appendChild(X);
+ const isOpen=id=>{const e=$(id);return !!e&&!e.classList.contains('hide')};
+ const openIds=()=>ALL.filter(isOpen);
+ function closeP(id){const e=$(id);if(!e||e.classList.contains('hide'))return;const b=CLOSER[id]&&$(CLOSER[id]);if(b)try{b.click()}catch(er){}if(!e.classList.contains('hide'))e.classList.add('hide');const t=$('tip');if(t)t.classList.add('hide')}
+ let stack=[],pushed=false,skipPop=0;
+ function closeTop(){const o=openIds();if(o.length){const top=stack.filter(i=>o.includes(i)).pop()||o[o.length-1];closeP(top);return true}if(document.body.classList.contains('logOpen')){document.body.classList.remove('logOpen');return true}return false}
+ X.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();closeTop()});
+ // help panel: keyboard-only rows are hidden on phones
+ function markHelp(){document.querySelectorAll('#help tr').forEach(tr=>{const c=tr.cells&&tr.cells[0];if(!c||tr.dataset.kbc)return;tr.dataset.kbc=1;const s=c.textContent.trim();if(/click|mouse|wheel/i.test(s)||/^[A-Z0-9 ,/+]{1,12}$/.test(s)||/^(\d+ to \d+|Tab|Space|Esc|Enter|Shift.*|Alt.*|Ctrl.*)$/i.test(s))tr.classList.add('kb')})}
+ function sync(fresh){if(!isTouch)return;const o=openIds();
+  // one panel at a time: the newest one stays
+  if(fresh.length&&o.length>fresh.length){for(const id of o)if(!fresh.includes(id))closeP(id);if(fresh.length)document.body.classList.remove('logOpen')}
+  const now=openIds();stack=stack.filter(i=>now.includes(i));for(const id of fresh)if(now.includes(id)){stack=stack.filter(i=>i!==id);stack.push(id)}
+  if(fresh.includes('help'))markHelp();
+  const any=now.length>0||document.body.classList.contains('logOpen');document.body.classList.toggle('mPanel',any);document.body.classList.toggle('mSmall',any&&now.length>0&&now.every(i=>SMALL.includes(i)));
+  if(any&&!pushed){try{history.pushState({inkPanel:1},'');pushed=true}catch(er){}}
+  else if(!any&&pushed){pushed=false;try{if(history.state&&history.state.inkPanel){skipPop++;history.back()}}catch(er){}}}
+ addEventListener('popstate',()=>{if(!isTouch)return;if(skipPop>0){skipPop--;return}pushed=false;if(closeTop()){const any=openIds().length>0||document.body.classList.contains('logOpen');if(any){try{history.pushState({inkPanel:1},'');pushed=true}catch(er){}}}});
+ const was=new Set();
+ const mo=new MutationObserver(recs=>{const fresh=[];let touched=false;for(const r of recs){const t=r.target;if(t===document.body){touched=true;continue}const id=t.id;if(!ALL.includes(id))continue;touched=true;const op=!t.classList.contains('hide');if(op&&!was.has(id)){was.add(id);fresh.push(id)}else if(!op)was.delete(id)}
+  if(document.body.classList.contains('logOpen')&&!was.has('#log')){was.add('#log');if(isTouch){for(const id of openIds())closeP(id)}}else if(!document.body.classList.contains('logOpen'))was.delete('#log');
+  if(touched)sync(fresh)});
+ const watched=new Set();function watch(){const fr=[];for(const id of ALL){const e=$(id);if(e&&!watched.has(e)){watched.add(e);mo.observe(e,{attributes:true,attributeFilter:['class']});if(!e.classList.contains('hide')){was.add(id);fr.push(id)}}}if(fr.length)sync(fr)}
+ watch();mo.observe(document.body,{attributes:true,attributeFilter:['class']});
+ new MutationObserver(watch).observe($('hud'),{childList:true});
+ // installable app: home-screen icon for iPhone, when served from its own site
+ {const h=location.hostname;if(/^https?:$/.test(location.protocol)&&!/claude\.ai$|claudeusercontent|anthropic/.test(h)&&!navigator.userAgent.includes('Electron')){const l=document.createElement('link');l.rel='apple-touch-icon';l.href='icons/icon-192.png';document.head.appendChild(l)}}
+ if(isTouch){document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});document.addEventListener('dblclick',e=>{if(e.target===canvas)e.preventDefault()},{passive:false})}
+}
+// Graphics setting (Auto / Low / High), in the Controls panel; takes effect on reload
+{const hb=document.querySelector('#help tbody');if(hb){hb.insertAdjacentHTML('beforeend',`<tr><td>Graphics</td><td><span id="gfxRow" style="display:inline-flex;gap:6px;flex-wrap:wrap">${['auto','low','high'].map(k=>`<button class="opt" data-gfx="${k}" style="min-height:36px;padding:2px 12px${k===GFX?';background:var(--acc)':''}">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</span><br><small id="gfxNote">Auto picks Low on phones and High on computers.</small></td></tr>`);
+ hb.querySelectorAll('[data-gfx]').forEach(b=>b.addEventListener('click',()=>{try{localStorage.setItem('inkfold.gfx',b.dataset.gfx)}catch(e){}hb.querySelectorAll('[data-gfx]').forEach(x=>x.style.background=x===b?'var(--acc)':'');const n=$('gfxNote');if(n)n.textContent=b.dataset.gfx===GFX?'This is the current setting.':'Reload the page to apply.'}))}}
+// phones: shorter view distance on the low tier, 60 fps cap on fast screens, no drawing while hidden, adaptive resolution
+if(isTouch){
+ if(GQ.lvl==='low'&&scene.fog){scene.fog.near=Math.min(scene.fog.near,55);scene.fog.far=Math.min(scene.fog.far,165);camera.far=180;camera.updateProjectionMatrix()}
+ const prMax=renderer.getPixelRatio(),prMin=Math.min(prMax,.75),adapt=GFX!=='high';let pr=prMax;
+ const _fr=frame;let lastDraw=0,raw=[],cap=0,winT=0,winN=0,cool=0;
+ frame=function(now){
+  if(document.hidden){requestAnimationFrame(frame);return}
+  if(raw.length<40){raw.push(now);if(raw.length===40){const d=[];for(let i=1;i<40;i++)d.push(raw[i]-raw[i-1]);d.sort((a,b)=>a-b);cap=d[19]<11?12:0}}
+  if(cap&&now-lastDraw<cap){requestAnimationFrame(frame);return}
+  const el=lastDraw?now-lastDraw:16;lastDraw=now;
+  if(adapt&&mode==='game'&&el<500){winT+=el;winN++;if(winT>=2000){const fps=winN*1000/winT;winT=0;winN=0;
+   if(cool>0)cool--;else if(fps<40&&pr>prMin){pr=Math.max(prMin,+(pr-.25).toFixed(2));renderer.setPixelRatio(pr);cool=1}
+   else if(fps>55&&pr<prMax){pr=Math.min(prMax,+(pr+.25).toFixed(2));renderer.setPixelRatio(pr);cool=2}}}
+  return _fr(now)};
+ document.addEventListener('visibilitychange',()=>{lastDraw=0;winT=0;winN=0});
+ window.INK_GFX=()=>({tier:GQ.lvl,setting:GFX,pixelRatio:renderer.getPixelRatio(),max:prMax,capMs:cap});
+}
+
+/* =================== v13 GRAPHICS: colour grade, inked edges, warm rim light, crisper shadows =================== */
+// One shared grade for every lit and unlit material (contrast, saturation, cool shadows and warm highlights), applied after fog
+// so near and far land match. The clear colour gets the same grade in JS. Costs no extra draw calls or passes on any device.
+{const GR={sat:1.12,con:1.08};
+ const glsl=`
+#ifndef INK_NOGRADE
+{vec3 c=gl_FragColor.rgb;float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,${GR.sat.toFixed(3)});c=(c-.5)*${GR.con.toFixed(3)}+.5;
+ c*=mix(vec3(.96,.985,1.04),vec3(1.02,1.0,.97),smoothstep(.15,.85,l));gl_FragColor.rgb=clamp(c,0.,1.);}
+#endif
+`;
+ T.ShaderChunk.premultiplied_alpha_fragment=glsl+T.ShaderChunk.premultiplied_alpha_fragment;
+ const gradeColor=(src,out)=>{let r=src.r,g=src.g,b=src.b;const l=.299*r+.587*g+.114*b;r=l+(r-l)*GR.sat;g=l+(g-l)*GR.sat;b=l+(b-l)*GR.sat;r=(r-.5)*GR.con+.5;g=(g-.5)*GR.con+.5;b=(b-.5)*GR.con+.5;
+  const k=Math.min(1,Math.max(0,(l-.15)/.7)),t=k*k*(3-2*k);r*=.96+(1.02-.96)*t;g*=.985+(1-.985)*t;b*=1.04+(.97-1.04)*t;return out.setRGB(clamp(r,0,1),clamp(g,0,1),clamp(b,0,1))};
+ const bgKeep=new T.Color(),fogKeep=new T.Color();
+ const _rr=renderer.render.bind(renderer);
+ renderer.render=function(sc,cam){const bg=sc&&sc.background&&sc.background.isColor?sc.background:null;if(!bg)return _rr(sc,cam);bgKeep.copy(bg);gradeColor(bgKeep,bg);try{return _rr(sc,cam)}finally{bg.copy(bgKeep)}};
+ window.INK_GRADE=GR;
+ // inked paper edges and a warm sun-side rim: faces turning away from the camera darken toward the ink colour, which reads as a
+ // hand-drawn outline on heroes, mobs and props; a soft warm rim lifts the side facing the sun. Shared materials only (no terrain/water).
+ const SUNV=new T.Vector3(),uSun={value:new T.Vector3(0,1,0)},uNight={value:0};
+ const patch=m=>{if(!m||m.userData.ink||!(m.isMeshStandardMaterial||m.isMeshLambertMaterial||m.isMeshPhongMaterial))return;m.userData.ink=1;
+  const prev=m.onBeforeCompile,pk=m.customProgramCacheKey&&m.customProgramCacheKey!==T.Material.prototype.customProgramCacheKey?m.customProgramCacheKey.bind(m):null,prevS=prev&&prev!==T.Material.prototype.onBeforeCompile?prev.toString():'';
+  m.onBeforeCompile=function(sh,r){if(prev)prev.call(this,sh,r);sh.uniforms.uInkSun=uSun;sh.uniforms.uInkNight=uNight;
+   sh.vertexShader='varying float vInkRim;\nvarying float vInkSun;\nuniform vec3 uInkSun;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n{vec3 nn=normalize(transformedNormal),vv=normalize(-mvPosition.xyz);vInkRim=(1.0-abs(dot(nn,vv)))*(1.0-smoothstep(.5,.85,normalize((vec4(nn,0.)*viewMatrix).xyz).y));vInkSun=max(dot(nn,uInkSun),0.)*vInkRim;}');
+   sh.fragmentShader='varying float vInkRim;\nvarying float vInkSun;\nuniform float uInkNight;\n'+sh.fragmentShader.replace('#include <tonemapping_fragment>','gl_FragColor.rgb*=1.0-.42*smoothstep(.55,.97,vInkRim);gl_FragColor.rgb+=vec3(1.,.78,.5)*.16*(1.-uInkNight)*smoothstep(.35,.9,vInkSun);\n#include <tonemapping_fragment>')};
+  m.customProgramCacheKey=()=>'ink|'+(pk?pk():prevS);m.needsUpdate=true};
+ const scan=()=>{for(const k in matCache)patch(matCache[k])};scan();
+ let scanT=0;const _gt=gfxTick;gfxTick=function(dt,now){_gt(dt,now);scanT-=dt;if(scanT<=0){scanT=2;scan()}
+  // sun direction in view space for the rim light
+  SUNV.copy(sun.position).sub(sun.target.position).normalize().transformDirection(camera.matrixWorldInverse);uSun.value.copy(SUNV);uNight.value=+(window.NIGHT_K||0)};
+ // deeper, bluer nights with stars: runs after the day/night and zone-air code each frame (they reset these values every frame)
+ const NBG=new T.Color(0x27304a);
+ const stars=(()=>{const n=HIQ?420:200,pos=new Float32Array(n*3),col=new Float32Array(n*3),r=mulberry(911);for(let i=0;i<n;i++){const a=r()*6.283,e=.35+r()*1.15,R=165;
+   pos[i*3]=Math.cos(e)*Math.sin(a)*R;pos[i*3+1]=Math.sin(e)*R;pos[i*3+2]=Math.cos(e)*Math.cos(a)*R;const w=.75+r()*.25,bl=r()<.25;col[i*3]=w*(bl?.8:1);col[i*3+1]=w*(bl?.88:.96);col[i*3+2]=w*(bl?1:.85)}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('color',new T.BufferAttribute(col,3));
+  const c=document.createElement('canvas');c.width=c.height=32;const x=c.getContext('2d'),gr=x.createRadialGradient(16,16,0,16,16,16);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.3,'rgba(255,255,255,.5)');gr.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=gr;x.fillRect(0,0,32,32);
+  const m=new T.PointsMaterial({size:HIQ?2.6:3.2,sizeAttenuation:false,map:new T.CanvasTexture(c),vertexColors:true,transparent:true,opacity:0,depthWrite:false,fog:false,blending:T.AdditiveBlending});
+  const pts=new T.Points(g,m);pts.frustumCulled=false;pts.renderOrder=-1;pts.visible=false;SKY.add(pts);return pts})();
+ const _gtN=gfxTick;gfxTick=function(dt,now){_gtN(dt,now);const inside=P.inst||(typeof DG_ENV!=='undefined'&&DG_ENV.on)||(typeof XENV!=='undefined'&&XENV.cur);
+  const n=mode==='game'&&!inside?+(window.NIGHT_K||0):0;stars.visible=n>.05;stars.material.opacity=Math.min(1,n*1.3)*(.8+.2*Math.sin(now*.0013));if(n<=0)return;
+  hemi.intensity*=1-.3*n;sun.intensity*=1-.45*n;fill.intensity*=1+.25*n;scene.background.lerp(NBG,.5*n);scene.fog.color.lerp(NBG,.5*n);if(!SKYM){SKYM=[];SKY.traverse(o=>{if(o!==stars&&!o.isSprite&&o.material&&o.material.color&&o.material.blending!==T.AdditiveBlending)SKYM.push(o.material)})}for(const m of SKYM)m.color.lerp(NBG,.55*n)};let SKYM=null;
+ // crisper shadows on capable desktops: a bigger map over the same area that follows the hero
+ if(HIQ&&renderer.capabilities.maxTextureSize>=8192){sun.shadow.mapSize.set(3072,3072);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
+}
+
+/* =================== v13 (Michael): less money from mobs, respawn in the zone you died in, stats with clear meaning =================== */
+{// mobs drop 20% fewer marks (training is also pricier; see TR_COST / RK_COST)
+ const _rl=rollLoot;rollLoot=function(u){const L=_rl(u);if(L&&L.coins)L.coins=Math.max(0,Math.round(L.coins*.8));return L};
+ // respawn: if the usual spot (your camp or outpost) is in another zone, come back at the nearest safe village or friendly outpost in the zone you died in
+ const _rp=respawnPlayer;respawnPlayer=function(){const dx=P.x,dz=P.z,inInst=!!P.inst,Zd=!inInst&&Math.abs(dx)<=700&&Math.abs(dz)<=700?zoneAt(dx,dz):null;const r=_rp.apply(this,arguments);
+  if(Zd&&!P.inst){const Zn=zoneAt(P.x,P.z);if(!Zn||Zn.id!==Zd.id){let best=null,bd=1e9;const cand=[];
+    for(const o of OUTPOSTS)if(o.fac===ME.fac&&o.zone===Zd.id)cand.push({x:o.x+3,z:o.z+3});
+    for(const V of VILLAGES){if(V.zone&&V.zone!==Zd.id)continue;if(!V.zone){const zv=zoneAt(V.x,V.z);if(!zv||zv.id!==Zd.id)continue}if(V.camp&&Zd.fac&&Zd.fac!==ME.fac)continue;cand.push({x:V.x+2,z:V.z+2})}
+    for(const c of cand){const d=Math.hypot(c.x-dx,c.z-dz);if(d<bd){bd=d;best=c}}
+    if(!best){// no safe spot inside (e.g. an enemy homeland): walk from the respawn spot toward where you fell until inside that zone, then a little further
+     const sx=P.x,sz=P.z,L=Math.hypot(dx-sx,dz-sz)||1;for(let t=0;t<=L;t+=2){const x=sx+(dx-sx)*t/L,z=sz+(dz-sz)*t/L,zz=zoneAt(x,z);if(zz&&zz.id===Zd.id){const t2=Math.min(L,t+10);best={x:sx+(dx-sx)*t2/L,z:sz+(dz-sz)*t2/L};break}}}
+    if(best){P.x=best.x;P.z=best.z;P.y=standH(P.x,P.z);log('You wake at '+esc(zoneName())+'.','lg-sys')}}}
+  return r};
+ // ---- stats: one fixed rule each ----
+ // Primary stat (Might / Finesse / Wit): 1 point = 1 Attack Power (Might, Finesse) or Spell Power (Wit).
+ // Power: every ability adds its own share of your power to what it does (shown on the ability).
+ // Stamina: 1 point = 10 health (before race and talent bonuses).
+ const pwName=()=>CLASSES[ME.cls].prim==='Wit'?'Spell Power':'Attack Power';
+ const baseStat=()=>({pri:10+3*(P.level-1),sta:11+2*(P.level-1)});
+ const coef=a=>{try{const m=/rollDmg\(\s*([\d.]+)\s*,\s*([\d.]+)\s*\)/.exec(a.run.toString());return m?{b:+m[1],k:+m[2]}:null}catch(e){return null}};
+ const hitAt=(c,r)=>Math.round((c.b+P.power*c.k)*(RANKM[r]||1));
+ window.STAT_RULES={pwName,baseStat,coef};
+ const _ss=sheetStats;sheetStats=function(){const C=CLASSES[ME.cls],g=gearStats(),b=baseStat(),r=RACE[ME.race]||{};const pri=b.pri+g.pow,sta=b.sta+g.sta,pn=pwName();
+  const rows=[[`${C.prim} ${pri}`,`${pri} ${pn}`,`${b.pri} from level, ${g.pow} from gear`],[`Stamina ${sta}`,`${sta*10} health`,`${b.sta} from level, ${g.sta} from gear`+((r.hp||TM.hp)?`; race and talents make it ${P.maxHp}`:'')],
+   [`${pn} ${P.power}`,'more damage and healing','each ability adds a share of it; see the ability tooltip']];
+  return `<h3>What your stats do</h3><table class="v13st">${rows.map(([a,b2,c])=>`<tr><td>${esc(a)}</td><td><b>= ${esc(b2)}</b><br><small style="color:var(--soft)">${esc(c)}</small></td></tr>`).join('')}</table>
+  <p class="note" style="margin:4px 0 8px">1 ${esc(C.prim)} = 1 ${pn}. 1 Stamina = 10 health.</p>`+_ss()};
+ const _it=itemTip;itemTip=function(it){const s=_it(it);if(!it||it.slot==='junk'||it.slot==='mat'||!(it.pow||it.sta))return s;
+  const add=`<span style="color:#3d6fa8;font-weight:800">= +${it.pow|0} ${pwName()} · +${(it.sta|0)*10} health</span><br>`;const k=s.indexOf('<span style="color:var(--soft)">Sells');return k>=0?s.slice(0,k)+add+s.slice(k):s+'<br>'+add};
+ // trainer rows: show what the ability hits for now and at the next rank
+ const _rt=renderTrainer;renderTrainer=function(){_rt();const el=$('trn');if(!el)return;
+  el.querySelectorAll('.trow').forEach(row=>{const e=trEntries().find(x=>x.key===row.dataset.t);if(!e)return;const c=coef(e.a);if(!c)return;const r=Math.max(1,rankOf(e.a)),s=nextStep(e);const sm=row.querySelector('small');if(!sm)return;
+   sm.insertAdjacentHTML('afterend',`<small style="color:#3d6fa8">Hits for about ${hitAt(c,r)}${s&&s.op==='up'?' → '+hitAt(c,s.r)+' at rank '+s.r:''} (${c.b} + ${c.k} × ${pwName()})</small>`)})};
+ // action bar tooltips: the same numbers
+ const _bb=buildBar;buildBar=function(){_bb();const A=ABIL[ME.cls];if(!A)return;[...$('bar').children].forEach((el,i)=>{const a=A[i];if(!a)return;
+  el.addEventListener('pointerenter',e=>{if(e.pointerType==='touch')return;const tp=$('tip');if(tp.classList.contains('hide'))return;const c=coef(a);if(!c)return;const r=Math.max(1,rankOf(a));
+   tp.insertAdjacentHTML('beforeend',`<br><span style="color:#3d6fa8;font-weight:800">Hits for about ${hitAt(c,r)}</span> <small>(${c.b} + ${c.k} × ${pwName()}${r>1?', rank '+r:''}, before armour)</small>`)})})};
+}
+
+/* =================== v13 (Michael): Inkblade Stealth, with abilities that only work from Stealth =================== */
+// Erase: out of combat it slips you into Stealth (short cooldown); in combat it is the old vanish and then Stealth (60 s cooldown).
+// In Stealth: enemies don't notice you unless you come very close (closer still for lower-level enemies), you move 20% slower,
+// and abilities 1-3 become Ambush, Garrote and Sap. Attacking (except Sap and Blotstep), taking damage or being spotted ends Stealth.
+{const BASE=ABIL.inkblade,ERASE=BASE[4];
+ const inCombatNow=()=>P.combatT>0||units.some(u=>u.state==='chase'&&!u.dead);
+ const behind=t=>{const fx=Math.sin(t.face||0),fz=Math.cos(t.face||0);return (P.x-t.x)*fx+(P.z-t.z)*fz<0};
+ const needSt=()=>P.stealth?null:'Only usable in Stealth';
+ const ST=[
+  {name:'Ambush',icon:'stab',cost:40,range:3.6,needT:1,stealthOf:'Quill Stab',stealthOnly:1,desc:'Stealth only. A brutal opening strike that adds 2 Blots. Half as strong again from behind.',req:needSt,
+   run:t=>{const bh=behind(t);hitEnemy(t,rollDmg(30,2.2)*(bh?1.5:1),{melee:1});addCombo(2);if(bh)floatText(t,'From behind!','x')}},
+  {name:'Garrote',icon:'blot',cost:35,range:3.6,needT:1,stealthOf:'Smudge',stealthOnly:1,desc:'Stealth only. Choke the target: it is stunned for 2 seconds and bleeds for 12 seconds. Adds 1 Blot.',req:needSt,
+   run:t=>{stun(t,2,false);t.burnT=Math.max(t.burnT||0,12*curRankMult);t.burnDps=Math.round(rollDmg(2,.15));t.burnAcc=0;hitEnemy(t,rollDmg(4,.2),{melee:1});addCombo(1)}},
+  {name:'Sap',icon:'blind',cost:25,range:6,needT:1,stealthOf:'Splash Blind',stealthOnly:1,keepStealth:1,desc:'Stealth only, on an enemy that is not fighting (not bosses). Knocks it out for 20 seconds; any damage wakes it. You stay in Stealth.',
+   req:()=>{if(!P.stealth)return 'Only usable in Stealth';const t=P.target;if(t&&(t.state==='chase'||t.boss))return 'That target can\'t be sapped';return null},
+   run:t=>{stun(t,20,true);floatText(t,'Sapped','x')}},
+  Object.assign({},BASE[3],{keepStealth:1}),
+  {name:'Leave Stealth',icon:'erase',stealthOf:'Erase',keepStealth:1,desc:'Step out of Stealth.',run:()=>leaveStealth()}];
+ Object.defineProperty(ABIL,'inkblade',{enumerable:true,configurable:true,get(){return P.stealth&&ME.cls==='inkblade'?ST:BASE}});
+ ERASE.desc='Out of combat: slip into Stealth. In combat: drop all threat, vanish, and slip into Stealth (60 second cooldown). In Stealth, abilities 1-3 become Ambush, Garrote and Sap.';
+ const _er=ERASE.run;ERASE.run=function(){const fight=inCombatNow();if(fight)_er();ERASE._fight=fight;enterStealth()};
+ const STM=new Map();
+ function stealthLook(on){const g=P.rig&&P.rig.g;if(!g)return;g.traverse(o=>{if(!o.isMesh||!o.material||o===P.rig.hit)return;
+   if(on){if(!STM.has(o)){STM.set(o,o.material);const m=(Array.isArray(o.material)?o.material:[o.material]).map(x=>{const c=x.clone();c.transparent=true;c.opacity=.35;c.depthWrite=false;return c});o.material=Array.isArray(o.material)?m:m[0]}}
+   else if(STM.has(o)){o.material=STM.get(o)}});if(!on)STM.clear();P.rig._st=on}
+ function enterStealth(){if(P.stealth||P.dead)return;P.stealth=true;P.autoAtk=false;P.buffs.veil={t:1e9,stealth:1};recalc(true);stealthLook(true);buildBar();floatText(P,'Stealth','x');log('You slip into Stealth.','lg-sys')}
+ function leaveStealth(why){if(!P.stealth)return;P.stealth=false;if(P.buffs.veil&&P.buffs.veil.stealth)delete P.buffs.veil;recalc(true);stealthLook(false);buildBar();if(why)log(why,'lg-sys')}
+ window.INK_STEALTH={enter:enterStealth,leave:leaveStealth};
+ const _rk=rankOf;rankOf=function(a){if(a&&a.stealthOf&&P.known)return P.known[a.stealthOf]?Math.max(1,P.known[a.stealthOf]):0;return _rk(a)};
+ const _rc=recalc;recalc=function(keep){const r=_rc(keep);if(P.stealth)P.speed*=.8;return r};
+ const _fi=fire;fire=function(i,a,t){const st=P.stealth;if(st&&!a.keepStealth&&a!==ERASE)leaveStealth();
+  const ts=t&&t.state;const r=_fi(i,a,t);
+  if(a===ERASE&&!ERASE._fight)P.cds[i]=2;
+  if(st&&a.keepStealth&&P.stealth){P.autoAtk=false;if(t&&ts!=='chase')t.state=ts||'idle';P.buffs.veil={t:1e9,stealth:1}}
+  return r};
+ const _hp=hurtPlayer;hurtPlayer=function(amt,src){if(P.stealth&&amt>0)leaveStealth('You are knocked out of Stealth.');return _hp(amt,src)};
+ const _ot=openTrainer;openTrainer=function(){if(P.stealth)leaveStealth();return _ot()};
+ const _ew=enterWorld;enterWorld=function(sv){if(P.stealth){P.stealth=false;STM.clear()}return _ew(sv)};
+ const _rsp=respawnPlayer;respawnPlayer=function(){if(P.stealth){P.stealth=false;STM.clear()}return _rsp.apply(this,arguments)};
+ const _rb=rebuildPlayer;rebuildPlayer=function(){STM.clear();const r=_rb();if(P.stealth)stealthLook(true);return r};
+ const _uh=updateHud;updateHud=function(dt){_uh(dt);if(!P.stealth)return;
+  if(ME.cls!=='inkblade'||P.dead||mode!=='game'){leaveStealth();return}
+  P.autoAtk=false;if(!P.buffs.veil)P.buffs.veil={t:1e9,stealth:1};if(P.rig){P.rig.g.visible=true;if(!P.rig._st)stealthLook(true)}
+  for(const u of units){if(u.dead||!isHostile(u)||u.npc||u.isPlayer||u.state==='chase'||(u.stunT>0))continue;const det=2.2+Math.max(0,(u.level|0)-(P.level|0))*.6;
+   if(Math.hypot(u.x-P.x,u.z-P.z)<det){leaveStealth(u.name+' spots you!');u.state='chase';break}}};
+}
+
+/* v13: other players can't see a stealthed Inkblade of the other faction unless right next to it; allies see it faintly */
+{const _ho=mpHeroOut;mpHeroOut=function(){const h=_ho();if(h&&P.stealth)h.st=1;return h};
+ const _mh=mpHero;mpHero=function(h){const r=_mh(h);if(r&&h&&typeof h==='object')r.st=h.st?1:0;return r};
+ const _mt=mpTick;mpTick=function(dt){_mt(dt);if(typeof MP==='undefined'||!MP.rps)return;
+  for(const rp of MP.rps.values()){if(!rp.h||!rp.rig)continue;const st=!!rp.h.st;if(!st&&!rp._stH)continue;
+   const hide=st&&rp.faction!==ME.fac&&Math.hypot(rp.x-P.x,rp.z-P.z)>3;rp._stH=st;
+   if(hide){rp.rig.g.visible=false;if(rp.plate)rp.plate.style.display='none';if(P.target===rp)setTarget(null)}
+   else if(!st){rp.rig.g.visible=true}}};
 }
 
 {let toSel=false;try{toSel=sessionStorage.getItem('inkfold.toSelect')==='1';sessionStorage.removeItem('inkfold.toSelect')}catch(e){}if(toSel)showSelect();else showTitle()}
