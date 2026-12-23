@@ -1889,11 +1889,11 @@ function renderBag(){const el=$('bag');if(el.classList.contains('hide'))return;c
  <div class="stats"><span>${C.prim} (power): ${P.power}</span><span>Health: ${P.maxHp}</span><span>Crit: ${Math.round(P.crit*100)}%</span><span>Stamina from gear: ${g.sta}</span></div>
  <h3 style="font-size:16px;margin:10px 0 6px">Satchel (${P.bag.length}/24)</h3>
  <div class="bgrid">${Array.from({length:24},(_,i)=>{const it=P.bag[i];return it?`<button class="bs" data-b="${i}" style="border-color:${RAR[it.rar].c};background:#fff" aria-label="${esc(it.name)}">${itemIcon(it)}</button>`:'<div class="bs"></div>'}).join('')}</div>
- <p class="note">${isTouch?'Tap an item to see its stats, tap again to wear it. Hold an item to sell it for marks. Tap a worn item twice to take it off.':'Click an item to wear it. Shift-click or right-click to sell it for marks. Click a worn item to take it off.'}</p>`;
+ <p class="note">${isTouch?'Tap an item to see its stats, tap again to wear it. At a vendor, hold an item to sell it. Tap a worn item twice to take it off.':'Click an item to wear it. At a vendor, shift-click or right-click to sell it. Click a worn item to take it off.'}</p>`;
  $('bagX').addEventListener('click',()=>{el.classList.add('hide');$('tip').classList.add('hide')});
  el.querySelectorAll('.slot').forEach(b=>{const s=b.dataset.s;tipOn(b,()=>P.gear[s]?itemTip(P.gear[s]):'<b>'+s+'</b>Empty',P.gear[s]?'Tap again to take it off.':'');b.addEventListener('click',()=>{const it=P.gear[s];if(!it)return;if(P.dead)return err('You can\'t change gear while dead');if(P.bag.length>=24)return err('Your satchel is full');P.bag.push(it);delete P.gear[s];afterGear()})});
  el.querySelectorAll('[data-b]').forEach(b=>{const i=+b.dataset.b;tipOn(b,()=>P.bag[i]?itemTip(P.bag[i]):'',P.bag[i]&&P.bag[i].slot!=='junk'?'Tap again to wear it. Hold to sell it.':'Hold to sell it.');let lp=null;
-  const discard=()=>{const it=P.bag[i];if(!it)return;if(P.dead)return err('You can\'t change gear while dead');const v=sellValue(it);P.bag.splice(i,1);P.coins+=v;log('You sell '+inm(it)+' for '+v+' marks.','lg-loot');$('tip').classList.add('hide');afterGear()};
+  const discard=()=>{const it=P.bag[i];if(!it)return;if(P.dead)return err('You can\'t change gear while dead');if(!vendOpen())return err('Sell items at a vendor');const v=sellValue(it);P.bag.splice(i,1);P.coins+=v;bbAdd(it,v);log('You sell '+inm(it)+' for '+v+' marks.','lg-loot');$('tip').classList.add('hide');afterGear()};
   const stop=()=>{if(lp)clearTimeout(lp);lp=null};
   b.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){stop();lp=setTimeout(()=>{lp=null;bagSuppress=performance.now()+600;discard()},650)}});
   b.addEventListener('pointerup',stop);b.addEventListener('pointercancel',stop);b.addEventListener('pointerleave',stop);
@@ -5375,7 +5375,7 @@ addEventListener('pointerup',e=>{if(!potDrag)return;const d=potDrag;potDrag=null
   b.insertAdjacentHTML('beforeend',`<span class="pn">${it.n}</span>`);if(potSel===it.pk)b.classList.add('psel');
   tipOn(b,()=>P.bag[i]?itemTip(P.bag[i]):'','Tap again to drink. Or tap a potion slot above to put it on your hotbar. Hold to sell the stack.');
   let lp=null;const stop=()=>{if(lp)clearTimeout(lp);lp=null};
-  const sell=()=>{const x=P.bag[i];if(!isPot(x))return;const v=POTSELL(x.pk)*x.n;P.bag.splice(i,1);P.coins+=v;log('You sell '+x.n+' '+esc(x.name)+(x.n>1?'s':'')+' for '+v+' marks.','lg-loot');$('tip').classList.add('hide');renderBag();potBarDraw();save()};
+  const sell=()=>{const x=P.bag[i];if(!isPot(x))return;if(!vendOpen())return err('Sell items at a vendor');const v=POTSELL(x.pk)*x.n;P.bag.splice(i,1);P.coins+=v;bbAdd(x,v);log('You sell '+x.n+' '+esc(x.name)+(x.n>1?'s':'')+' for '+v+' marks.','lg-loot');$('tip').classList.add('hide');renderBag();potBarDraw();save()};
   b.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){potSel=it.pk;el.querySelectorAll('.bs.psel').forEach(n=>n.classList.remove('psel'));b.classList.add('psel');stop();lp=setTimeout(()=>{lp=null;bagSuppress=performance.now()+600;sell()},650)}
    else if(e.button===0){potDrag={k:it.pk,x:e.clientX,y:e.clientY,on:false}}});
   b.addEventListener('pointerup',stop);b.addEventListener('pointercancel',stop);b.addEventListener('pointerleave',stop);
@@ -5422,7 +5422,7 @@ function renderVendor(){const el=$('vend');if(!el||!VEND)return;const rows=Objec
   renderVendor();renderBag();potBarDraw();save()}));
  el.querySelectorAll('.vsell .bs').forEach(b=>{const i=+b.dataset.s;tipOn(b,()=>P.bag[i]?itemTip(P.bag[i]):'',isTouch?'Tap again to sell it.':'');
   b.addEventListener('click',()=>{const it=P.bag[i];if(!it)return;if((it.rar|0)>=2&&lastPT!=='touch'&&!b.classList.contains('sure')){b.classList.add('sure');err('Click again to sell '+it.name);return}
-   const v=sellValue(it);P.bag.splice(i,1);P.coins+=v;log('You sell '+inm(it)+' for '+v+' marks.','lg-loot');$('tip').classList.add('hide');renderVendor();renderBag();potBarDraw();save()})})}
+   const v=sellValue(it);P.bag.splice(i,1);P.coins+=v;bbAdd(it,v);log('You sell '+inm(it)+' for '+v+' marks.','lg-loot');$('tip').classList.add('hide');renderVendor();renderBag();potBarDraw();save()})})}
 // talking: F, click or tap
 {const _tn=trainerNear;trainerNear=function(){const v=myVendor();if(v&&v.d<=5){const tr=TRAINERS[ME.fac],gv=GIVERS[ME.fac];
   const closer=(o)=>!o||o.dead||dist(P,o)>v.d;if(closer(tr)&&closer(gv)){openVendor(v.u);return true}}return _tn()}}
@@ -7487,6 +7487,24 @@ body.touch #sndP .fr-top{margin-bottom:24px}body.touch #dngw>:nth-child(-n+2){pa
   const txt=coin+'<span>'+(P.coins|0).toLocaleString()+' marks</span>';if(!m){m=document.createElement('span');m.className='mpill';m.title='Your marks';h.appendChild(m)}if(m._h!==txt){m.innerHTML=txt;m._h=txt}};
  const _rb=renderBag;renderBag=function(){const r=_rb.apply(this,arguments);draw();return r};
  const _uh=updateHud;updateHud=function(dt){_uh(dt);draw()}}
+
+/* =================== v14.2 (Michael): sell only at a vendor; buy back what you sold; Morrowwick can recover Wick's Tiny Enormous Hat (sold by mistake) once =================== */
+function vendOpen(){const v=$('vend');return !!(v&&!v.classList.contains('hide')&&typeof VEND!=='undefined'&&VEND)}
+function bbAdd(it,v){if(!it)return;P.bb=Array.isArray(P.bb)?P.bb:[];P.bb.unshift({it:JSON.parse(JSON.stringify(it)),v:v|0,t:Date.now()});if(P.bb.length>12)P.bb.length=12}
+{const _ms=makeSave;makeSave=function(){const o=_ms.apply(this,arguments);o.bb=Array.isArray(P.bb)?P.bb.slice(0,12):[];o.lfound=P.lfound||{};return o};
+ const _ew=enterWorld;enterWorld=function(sv){const r=_ew.apply(this,arguments);P.bb=sv&&Array.isArray(sv.bb)?sv.bb.filter(x=>x&&x.it&&typeof x.it==='object').slice(0,12):[];P.lfound=sv&&sv.lfound&&typeof sv.lfound==='object'?sv.lfound:{};return r};
+ const have=id=>P.bag.some(x=>x&&x.secret===id)||Object.values(P.gear||{}).some(x=>x&&x.secret===id)||(P.bb||[]).some(x=>x.it&&x.it.secret===id);
+ const lost=()=>!/^morrowwick$/i.test(String(ME.name||'').trim())?[]:(typeof SEC_Q!=='undefined'&&SEC.S&&SEC.legendary)?SEC_Q.filter(s=>s.id==='wick'&&s.item&&SEC.S(s.id).st===2&&!have(s.id)&&!(P.lfound&&P.lfound[s.id])):[];
+ const _rv=renderVendor;renderVendor=function(){_rv.apply(this,arguments);const el=$('vend');if(!el||!VEND)return;
+  const L=lost(),B=P.bb||[];let h='';
+  if(L.length)h+=`<h3>Lost and found</h3><p class="note" style="margin:0 0 6px">A Legendary from a secret quest you finished is missing. You can recover each one once, free.</p>`+L.map(s=>`<div class="vrow"><div><b style="color:${RAR[4]?RAR[4].c:'#c8620e'}">${esc(s.item.name)}</b><small>Reward from a secret quest.</small></div><div class="vb"><button data-lf="${esc(s.id)}">Recover</button></div></div>`).join('');
+  h+=`<h3>Buy back</h3>`+(B.length?B.map((o,k)=>`<div class="vrow"><span class="vi">${itemIcon(o.it)}</span><div><b style="color:${rarCol(o.it.rar|0)}">${esc(o.it.name)}${o.it.n>1?' ×'+o.it.n:''}</b><small>Sold for ${o.v} marks.</small></div><div class="vb"><button data-bb="${k}" ${P.coins<o.v?'disabled':''}>${o.v} marks</button></div></div>`).join(''):'<p class="note">Things you sell show up here, so you can buy them back.</p>');
+  const wrap=document.createElement('div');wrap.className='v142';wrap.innerHTML=h;el.appendChild(wrap);
+  wrap.querySelectorAll('button[data-lf]').forEach(b=>b.addEventListener('click',()=>{const s=lost().find(x=>x.id===b.dataset.lf);if(!s)return;if(P.bag.length>=24)return err('Your satchel is full');
+   P.lfound=P.lfound||{};P.lfound[s.id]=1;const it=SEC.legendary(s);P.bag.push(it);log('You recover '+esc(it.name)+'.','lg-loot');toast('Recovered',it.name);renderVendor();renderBag();save()}));
+  wrap.querySelectorAll('button[data-bb]').forEach(b=>b.addEventListener('click',()=>{const k=+b.dataset.bb,o=(P.bb||[])[k];if(!o)return;if(P.coins<o.v)return err('Not enough marks');if(P.bag.length>=24)return err('Your satchel is full');
+   P.coins-=o.v;P.bb.splice(k,1);const it=o.it;it.id=itemId++;P.bag.push(it);log('You buy back '+esc(it.name)+' for '+o.v+' marks.','lg-loot');renderVendor();renderBag();if(typeof potBarDraw==='function')potBarDraw();save()}))};
+}
 
 {let toSel=false;try{toSel=sessionStorage.getItem('inkfold.toSelect')==='1';sessionStorage.removeItem('inkfold.toSelect')}catch(e){}if(toSel)showSelect();else showTitle()}
 requestAnimationFrame(frame);
