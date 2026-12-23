@@ -502,11 +502,26 @@ function baseH(x,z,bio){
   case 'bone':return 1.6+2*Math.sin(x*.028)*Math.cos(z*.033)+.8*Math.sin(x*.07-z*.05);
   case 'blight':{const h=1.6*Math.sin(x*.05)+1.4*Math.cos(z*.058+2)+.9*Math.sin((x+z)*.1);const p=Math.sin(x*.07)*Math.cos(z*.08+1);return lerp(h,-1.9,sstep(.7,.92,p))}
  }return 0}
+// v13.1: value noise for the mountain ranges (hoisted, so it works while the height grid is built at load)
+function rvh(i,j){const s=Math.sin(i*127.1+j*311.7)*43758.5453;return s-Math.floor(s)}
+function rvn(x,z){const i=Math.floor(x),j=Math.floor(z),fx=x-i,fz=z-j,u=fx*fx*(3-2*fx),v=fz*fz*(3-2*fz);const a=rvh(i,j),b=rvh(i+1,j),c=rvh(i,j+1),d=rvh(i+1,j+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}
 function rawH(x,z){
  const i=cellIJ(x),j=cellIJ(z),Z=ZMAP[i+','+j],lx=x-i*ZS,lz=z-j*ZS,e=Math.max(Math.abs(lx),Math.abs(lz));if(!Z)return 40;
  let h=baseH(x,z,Z.bio)*(1-sstep(100,120,e));
  // ridges between zones, opened by passes; the outer edge of the world is a higher wall
- let r=0;for(const [d,inner,pd] of [[-lz,zLink(Z,0,-1),Math.abs(lx-20)],[lz,zLink(Z,0,1),Math.abs(lx-20)],[lx,zLink(Z,1,0),Math.abs(lz+30)],[-lx,zLink(Z,-1,0),Math.abs(lz+30)]]){if(d>86){let k=(d-86)*.9;k*=inner?1-sstep(13,5,pd):1.5;r=Math.max(r,k)}}
+ // v13.1: natural mountain ranges along every zone edge instead of straight walls. Each range depends only on world position
+ // along its border line, so the two zones that share a border build the same mountains. Peaks, saddles and a wobbling foot;
+ // linked borders are lower and open into a valley pass where the road crosses; borders with no pass, and the world rim, are high.
+ let r=0;for(const [d,inner,pd,sv,ln,ori,di,dj] of [[-lz,zLink(Z,0,-1),Math.abs(lx-20),x,(Z.j-.5)*ZS,0,0,-1],[lz,zLink(Z,0,1),Math.abs(lx-20),x,(Z.j+.5)*ZS,0,0,1],[lx,zLink(Z,1,0),Math.abs(lz+30),z,(Z.i+.5)*ZS,1,1,0],[-lx,zLink(Z,-1,0),Math.abs(lz+30),z,(Z.i-.5)*ZS,1,-1,0]]){
+  if(d<=60)continue;const key=ln*.0137+ori*53.1,t=ZS/2-d,outer=!ZMAP[(Z.i+di)+','+(Z.j+dj)];
+  const wq=clamp((rvn(sv*.028+key,key*1.7+3)-.5)*2.4+.5,0,1)*.75+rvn(sv*.09+key*2,key+5)*.25,W=16+42*wq*wq;const u=clamp(1-t/W,0,1);if(u<=0)continue;
+  const A=(inner?24:outer?66:46)*(.72+.56*rvn(sv*.022+key+11,key*2.3));
+  const rn=1-Math.abs(2*rvn(x*.034+key*.3,z*.034-key*.2)-1);
+  let k=A*Math.pow(u*u*(3-2*u),1.15)*(.62+.5*rn+.28*(rvn(x*.12+5,z*.12+9)-.5));
+  if(inner)k*=sstep(4.5,13+9*rvn(sv*.05+key,key+7),pd);
+  r=Math.max(r,k)}
+ {const ci=Math.round(lx/ZS*2)/2,cj=Math.round(lz/ZS*2)/2;if(Math.abs(ci)===.5&&Math.abs(cj)===.5){const kx=(Z.i+ci)*ZS,kz=(Z.j+cj)*ZS,cd=Math.hypot(x-kx,z-kz),R=58+22*rvn(kx*.01+3,kz*.01+7);
+  if(cd<R){const u=1-cd/R;r=Math.max(r,(34+24*rvn(kx*.02,kz*.02+1))*u*u*(3-2*u)*(.7+.5*(1-Math.abs(2*rvn(x*.034+1,z*.034-1)-1))))}}}
  h+=r;
  if(Z.id==='vale'){const d=Math.abs(z-riverZ(x));h=lerp(h,-2.7,sstep(9,2.5,d)*(1-sstep(100,116,Math.abs(x))));
   for(const k in FACTIONS){const c=FACTIONS[k].camp;h=lerp(h,1.2,sstep(21,12,Math.hypot(x-c.x,z-c.z)))}}
@@ -568,7 +583,7 @@ function terrainColor(x,z,h,c,ny=1){
  let cd=1e9;if(bio==='vale')for(const k in FACTIONS){const p=FACTIONS[k].camp;cd=Math.min(cd,Math.hypot(x-p.x,z-p.z)-2)}else if(Z.start)cd=Math.hypot(x-Z.camp.x,z-Z.camp.z)-4;else for(const o of OUTPOSTS)cd=Math.min(cd,Math.hypot(x-o.x,z-o.z));
  if(cd<14)mixHex(c,0xc6b690,sstep(14,10,cd)*(.75+n*.3));
  // rock on steep faces, high ground fades to bare stone then paper snow
- const hi=bio==='vale'?7:bio==='cliffs'?6.2:bio==='tundra'?3.5:(e>88?6.5:99);
+ const hi=bio==='vale'?7:bio==='cliffs'?6.2:bio==='tundra'?3.5:(e>80?6.5+(n-.5)*9+(m-.5)*5:99); // v13.1: wobbly rock line on the mountains, not a level band
  if(h<WL+2.5&&pd>4.5)mixHex(c,fens?0x6a6448:0xa08a62,sstep(.86,.64,ny)*.5*sstep(WL+2.2,WL+1,h)); // earthy river banks
  mixHex(c,P.rock,Math.max(sstep(.8,.56,ny)*sstep(WL+1.5,WL+3,h),sstep(hi,hi+4,h))*(.8+m*.2));
  if(h>hi+4)mixHex(c,PEAK[bio]&&!Z.snow?PEAK[bio]:0xf2ead8,sstep(hi+5,hi+8,h+n*2));
@@ -2984,19 +2999,19 @@ function animHero(rig,dt,moveAmt,phase,atk){ // v12: blended, frame-rate indepen
  A.at+=((atk||0)-A.at)*kf(22);const at=A.at;
  const s=Math.sin(phase),c=Math.cos(phase),br=Math.sin(now*2.1+id);
  // legs: swing, knee bends on the forward swing, tuck in the air
- const la=.64*mv;rig.legL.rotation.x=s*la*gnd-air*.55;rig.legR.rotation.x=-s*la*gnd+air*.3;
+ const run=(A.run||0)*mv,bk=A.dir<0;const la=.64*mv*(1+.3*run)*(bk?.8:1);rig.legL.rotation.x=s*la*gnd-air*.55;rig.legR.rotation.x=-s*la*gnd+air*.3;
  if(rig.kneeL){rig.kneeL.rotation.x=(mv*(.12+.95*Math.max(0,c)))*gnd+air*1.05+still*.03;rig.kneeR.rotation.x=(mv*(.12+.95*Math.max(0,-c)))*gnd+air*.55+still*.03}
  // arms: counter-swing, relaxed idle sway, out to the sides in the air, attack swing on the right
  const isw=Math.sin(now*1.3+id)*.045*still;
- rig.armL.rotation.x=(-s*.72*mv+isw)*gnd-air*1.15;rig.armR.rotation.x=(s*.72*mv-isw)*gnd-air*.95-at*2.05;
+ const aa=.72*(1+.35*run)*(bk?.6:1);rig.armL.rotation.x=(-s*aa*mv+isw)*gnd-air*1.15;rig.armR.rotation.x=(s*aa*mv-isw)*gnd-air*.95-at*2.05;
  rig.armL.rotation.z=-.07-.03*still-air*.45;rig.armR.rotation.z=.07+.03*still+air*.45-at*.15;
- if(rig.elbowL){rig.elbowL.rotation.x=-.2-mv*.42-Math.max(0,s)*.25*mv-air*.35;rig.elbowR.rotation.x=-.2-mv*.42-Math.max(0,-s)*.25*mv-air*.3-at*.55+Math.max(0,at-.6)*1.3}
+ if(rig.elbowL){rig.elbowL.rotation.x=-.2-mv*.42-run*.55-Math.max(0,s)*.25*mv-air*.35;rig.elbowR.rotation.x=-.2-mv*.42-run*.55-Math.max(0,-s)*.25*mv-air*.3-at*.55+Math.max(0,at-.6)*1.3}
  if(!dead){
   // shoulders counter-rotate against the hips; hips sway and roll; a soft bob on each step; breathing and weight shift at rest
   rig.body.rotation.y=-s*.11*mv;rig.body.rotation.z=s*.03*mv+Math.sin(now*.55+id)*.018*still;
   rig.legL.rotation.y=rig.legR.rotation.y=s*.11*mv;
   rig.body.position.y=(Math.abs(s)*.07*mv-.025*mv)*gnd+air*.04+br*.004*still}
- if(rig.lean){rig.lean.rotation.x+=(mv*.12+at*.07-air*.06-rig.lean.rotation.x)*kf(8);rig.lean.rotation.y+=(-at*.32-rig.lean.rotation.y)*kf(14)}
+ if(rig.lean){rig.lean.rotation.x+=((bk?-mv*.09:mv*(.12+.12*run))+at*.07-air*.06-rig.lean.rotation.x)*kf(8);rig.lean.rotation.y+=(-at*.32-rig.lean.rotation.y)*kf(14)}
  if(rig.torso&&rig.torso.userData.s){const [sx,sz]=rig.torso.userData.s;rig.torso.scale.x=sx*(1+br*.022*still);rig.torso.scale.z=sz*(1+br*.04*still)}
  if(rig.head&&!dead){const look=Math.sin(now*.45+id)*.14*still+Math.sin(now*.17+id*2)*.08*still;
   rig.head.rotation.y=look-rig.body.rotation.y*.8;rig.head.rotation.x=-Math.abs(s)*.04*mv+air*.08;if(A.hy0==null)A.hy0=rig.head.position.y;rig.head.position.y=A.hy0+br*.009*still-Math.abs(c)*.012*mv}
@@ -3047,9 +3062,11 @@ function updatePlayer(dt){
  if(P.dash){const tx=P.dash.u?P.dash.u.x:P.dash.x,tz=P.dash.u?P.dash.u.z:P.dash.z;const ddx=tx-P.x,ddz=tz-P.z,dd=Math.hypot(ddx,ddz),stop=P.dash.u?(P.dash.u.radius||1)+1.2:.3;
   if(dd<=stop||(P.dash.u&&P.dash.u.dead)){const cb=P.dash.done;P.dash=null;if(cb)cb()}else{const st=Math.min(dd-stop+.01,P.dash.speed*dt);P.x+=ddx/dd*st;P.z+=ddz/dd*st;if(P.dash.u)P.face=Math.atan2(ddx,ddz);pushOut(P,.5)}}
  else if(isMoving){if(P.cast)cancelCast();let sp=P.speed*Math.min(1,ml);if(mz<0&&Math.abs(mxv)<.3)sp*=.65;if(inWater(P.x,P.z)&&!RACE[ME.race].leap)sp*=.7;
-  P.x+=dx/ml*sp*dt;P.z+=dz/ml*sp*dt;pushOut(P,.5);
+  P.tvx=dx/ml*sp;P.tvz=dz/ml*sp;P.back=mz<0&&Math.abs(mxv)<.3; // v13.1: target velocity; eased below
   const want=mz<0&&Math.abs(mxv)<.3?Math.atan2(-dx,-dz):Math.atan2(dx,dz);let df=Math.atan2(Math.sin(want-P.face),Math.cos(want-P.face));P.face+=df*Math.min(1,dt*12)}
  else if(P.target&&!P.target.dead&&P.autoAtk){const want=Math.atan2(P.target.x-P.x,P.target.z-P.z);let df=Math.atan2(Math.sin(want-P.face),Math.cos(want-P.face));P.face+=df*Math.min(1,dt*10)}
+ // v13.1: smooth acceleration and stopping instead of instant start/stop
+ {if(!isMoving||P.dash){P.tvx=0;P.tvz=0;P.back=false}if(P.dash||P.dead){P.vx=0;P.vz=0}else{const vx=P.vx||0,vz=P.vz||0,up=Math.hypot(P.tvx,P.tvz)>Math.hypot(vx,vz),k=1-Math.exp(-dt*(up?15:11));P.vx=vx+(P.tvx-vx)*k;P.vz=vz+(P.tvz-vz)*k;if(Math.hypot(P.vx,P.vz)>.04){P.x+=P.vx*dt;P.z+=P.vz*dt;pushOut(P,.5)}else{P.vx=P.vz=0}}}
  if(!P.inst){P.x=clamp(P.x,-BOUND,BOUND);P.z=clamp(P.z,-BOUND,BOUND);}
  // vertical
  const gh=standH(P.x,P.z);const glide=RACE[ME.race].glide;
@@ -3073,9 +3090,10 @@ function updatePlayer(dt){
    if(tt.kind==='root')for(const u of enemiesNear(tt.x,tt.z,10)){u.slowT=1.2;u.slowF=.6}}
   if(tt.t<=0){scene.remove(tt.g);totems.splice(i,1)}}
  // model
- P.anim+=dt*(isMoving||P.dash?11:0);P.attackT=Math.max(0,P.attackT-dt);
+ const spF=Math.min(1.3,Math.hypot(P.vx||0,P.vz||0)/7.2);P.anim+=dt*(P.dash?11:11*spF)*(P.back?-1:1);P.attackT=Math.max(0,P.attackT-dt);
+ if(P.rig&&P.rig.A){P.rig.A.dir=P.back?-1:1;P.rig.A.run=P.back?0:clamp((spF-.5)*2,0,1)}
  const g=P.rig.g;g.position.set(P.x,P.y,P.z);g.rotation.y=P.face;
- if(!P.dead)animHero(P.rig,dt,isMoving||P.dash?1:0,P.anim,Math.sin(clamp(P.attackT/.35,0,1)*Math.PI));
+ if(!P.dead)animHero(P.rig,dt,P.dash?1:Math.min(1,spF*1.15),P.anim,Math.sin(clamp(P.attackT/.35,0,1)*Math.PI));
  if(P.cast&&!P.dead){P.rig.armR.rotation.x=-1.2-Math.sin(performance.now()*.01)*.2;P.rig.armL.rotation.x=-1}
  g.visible=!P.buffs.veil||Math.floor(performance.now()/120)%2===0;
 }
@@ -6437,6 +6455,52 @@ if(isTouch){
    const hide=st&&rp.faction!==ME.fac&&Math.hypot(rp.x-P.x,rp.z-P.z)>3;rp._stH=st;
    if(hide){rp.rig.g.visible=false;if(rp.plate)rp.plate.style.display='none';if(P.target===rp)setTarget(null)}
    else if(!st){rp.rig.g.visible=true}}};
+}
+
+/* =================== v13.1 (Michael): calmer phone screen. Touch only; a computer is unchanged. =================== */
+// Fewer name plates (target, nearby enemies, quest givers with something to hand in or offer), a small short zone banner at the top,
+// no "busy" quest bubbles, smaller quest markers and combat text, empty potion slots hidden, Target button only when enemies are near.
+if(isTouch){
+ const st=document.createElement('style');st.textContent=`
+body.touch .plate{font-size:10px}body.touch .plate .pb{width:46px;height:4px;border-width:1px}
+body.touch .ft{font-size:14px}body.touch .ft.c{font-size:18px}body.touch .ft.x{font-size:12px}
+body.touch #toast,body.touch #hud #toast{top:calc(var(--st,8px) + 62px)!important;bottom:auto!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;max-width:60vw;pointer-events:none}
+body.touch #toast h2{font-size:16px!important;text-shadow:0 0 3px #fff8e6,1px 1px 0 #fff8e6}body.touch #toast p{font-size:11px!important;margin-top:0}
+body.touch #zone{display:none}
+body.touch #quest{top:calc(var(--st) + 100px)}
+body.touch #pbar .ps.empty{display:none!important}
+body.touch #pbar.allempty{display:none!important}
+body.touch #joy{opacity:.3}body.touch #joy.on{opacity:1}
+body.touch #tgt.v131off{visibility:hidden}
+body.touch #tf #tAb{display:none!important}body.touch #tBuf span{font-size:9.5px;padding:0 3px}
+body.touch.v131tf #toast,body.touch.v131tf #hud #toast{top:calc(var(--st,8px) + 118px)!important}
+@media (orientation:portrait){body.touch #toast,body.touch #hud #toast{top:calc(var(--st,8px) + 150px)!important}body.touch.v131tf #toast,body.touch.v131tf #hud #toast{top:calc(var(--st,8px) + 190px)!important}}`;document.head.appendChild(st);
+ const _ts=toast;toast=function(h,p){const r=_ts(h,p);if(toastT>1.8)toastT=1.8;return r};
+ const markOf=u=>u.marker||u.smarker||u.zmarker;
+ const _uh=updateHud;updateHud=function(dt){_uh(dt);if(mode!=='game')return;
+  // quest markers: hide the grey "busy" bubble, shrink the rest
+  let foes=false;
+  for(const u of units){const m=markOf(u);if(m){if(m.material===MARK.busy)m.visible=false;if(m.scale.x!==1.1)m.scale.set(1.1,1.1,1)}if(u.tmark&&u.tmark.scale.x!==1)u.tmark.scale.set(1,1,1);if(u.vmark&&u.vmark.scale.x!==1)u.vmark.scale.set(1,1,1);
+   const pl=u.plate;if(!pl||u.dead&&!pl.classList.contains('lootp'))continue;const h=isHostile(u),d=dist(u,P);if(h&&!u.dead&&!u.npc&&d<30)foes=true;
+   if(pl.style.display==='none'||pl.classList.contains('lootp'))continue;
+   const keep=u===P.target||(h&&(u.state==='chase'||d<16))||(u.giver&&!h&&m&&m.visible&&m.material!==MARK.busy&&d<26);
+   if(!keep)pl.style.display='none'}
+  if(typeof MP!=='undefined'&&MP.rps)for(const rp of MP.rps.values()){if(rp.plate&&rp!==P.target&&rp.plate.style.display!=='none'&&!(isHostile(rp)&&dist(rp,P)<20))rp.plate.style.display='none'}
+  document.body.classList.toggle('v131tf',!$('tf').classList.contains('hide'));
+  const tg=$('tgt');if(tg)tg.classList.toggle('v131off',!foes&&!P.target);
+  const pb=$('pbar');if(pb)pb.classList.toggle('allempty',!pb.querySelector('.ps:not(.empty)'))};
+}
+
+/* =================== v13.1: mountains can't be walked over; passes and roads stay open =================== */
+// After normal movement, an uphill step onto steep high ground near a zone edge is undone (sliding along the slope where possible).
+// Downhill is always allowed, so nobody gets stuck after a jump, a knockback or a blink.
+{const steepUp=(x0,z0,x1,z1)=>{const Z=zoneAt(x1,z1);if(!Z)return true;const e=Math.max(Math.abs(x1-Z.i*ZS),Math.abs(z1-Z.j*ZS));if(e<78)return false;
+  const h0=getH(x0,z0),h1=getH(x1,z1),d=Math.hypot(x1-x0,z1-z0);if(d<1e-4||h1<5)return false;return (h1-h0)/d>1.05};
+ const _up=updatePlayer;updatePlayer=function(dt){const x0=P.x,z0=P.z,y0=P.y;const r=_up(dt);
+  if(mode==='game'&&!P.inst&&!P.dead&&(P.x!==x0||P.z!==z0)&&steepUp(x0,z0,P.x,P.z)){const x1=P.x,z1=P.z;
+   if(!steepUp(x0,z0,x1,z0)&&Math.abs(x1-x0)>1e-4){P.z=z0}else if(!steepUp(x0,z0,x0,z1)&&Math.abs(z1-z0)>1e-4){P.x=x0}else{P.x=x0;P.z=z0}
+   const gh=standH(P.x,P.z);if(P.grounded||P.y<gh+.3)P.y=Math.max(gh,Math.min(P.y,y0));if(P.rig)P.rig.g.position.set(P.x,P.y,P.z)}
+  return r};
 }
 
 {let toSel=false;try{toSel=sessionStorage.getItem('inkfold.toSelect')==='1';sessionStorage.removeItem('inkfold.toSelect')}catch(e){}if(toSel)showSelect();else showTitle()}
