@@ -7527,7 +7527,7 @@ function bbAdd(it,v){if(!it)return;P.bb=Array.isArray(P.bb)?P.bb:[];P.bb.unshift
 }
 // ---- updates: open games check for a new version, save, show a notice, then reload onto it ----
 // version.json sits next to the game on GitHub Pages ({"v":"v14.3"}); bump INK_BUILD and version.json together on every release.
-const INK_BUILD='v14.5';
+const INK_BUILD='v14.6';
 {const PAGES='https://mimisbrunnrmimir.github.io/inkfold-realms/';
  const onPages=location.hostname==='mimisbrunnrmimir.github.io';
  const isApp=navigator.userAgent.includes('Electron');
@@ -7606,6 +7606,42 @@ Object.assign(ICONS,{
  const side=()=>{for(const u of TOWN)if(u.faction!==ME.fac)u.faction=ME.fac};
  const _ew=enterWorld;enterWorld=function(){side();const r=_ew.apply(this,arguments);side();return r};
  const _uh=updateHud;updateHud=function(dt){side();return _uh.apply(this,arguments)};
+}
+
+/* =================== v14.6 (Michael): creature and guard deaths, respawns and health are shared with nearby players =================== */
+{const WU=[];for(const u of units){if(u.isPlayer||u.inst||u.fake||u.giver||u.vendor||u.trainer)continue;u.wid=WU.length;WU.push(u)}
+ const sig=u=>String(u.kind||u.name||'').slice(0,14);
+ const WS={k:[],hit:new Map(),t:0,last:''};
+ const near=(h,u,r)=>h&&!h.inst&&!P.inst&&Math.hypot(h.x-u.x,h.z-u.z)<r;
+ // my kills and my fights go out with my presence; loot, XP and quest credit stay with whoever earned them
+ const _ku=killUnit;killUnit=function(u){const was=u&&u.dead;const r=_ku.apply(this,arguments);
+  if(u&&!was&&u.dead&&u.wid!=null&&WU[u.wid]===u){WS.k.push([u.wid,sig(u),Date.now(),Math.round(Math.min(600,u.respawn||28))]);if(WS.k.length>8)WS.k.shift();WS.t=0;push()}return r};
+ const _he=hitEnemy;hitEnemy=function(u,amt,opts){if(u&&!u.isPlayer&&u.wid!=null){WS.hit.set(u.wid,performance.now());if(u.state==='wsm'){u.state='chase';u.rt=null}}return _he.apply(this,arguments)};
+ const push=()=>{if(!MP.room)return;const now=Date.now(),pn=performance.now();WS.k=WS.k.filter(x=>now-x[2]<20000);
+  const wd=[];for(const [w,t] of WS.hit){const u=WU[w];if(pn-t>4000||!u||u.dead){WS.hit.delete(w);continue}if(wd.length<8)wd.push([w,sig(u),Math.round(u.hp/u.maxHp*1000),Math.round(u.x*10),Math.round(u.z*10),u.state==='chase'?1:0])}
+  const o={wk:WS.k.length?WS.k:null,wd:wd.length?wd:null};const j=JSON.stringify(o);if(j===WS.last)return;WS.last=j;MP.room.presence(o).catch(()=>{})};
+ // what other players did to the same creatures
+ const intake=(rp,pr)=>{const h=rp.h;if(!h||mode!=='game')return;
+  if(!rp.wkSeen){rp.wkSeen=new Set();if(Array.isArray(pr.wk))for(const x of pr.wk)if(Array.isArray(x))rp.wkSeen.add(x[0]+':'+x[2]);}
+  else if(Array.isArray(pr.wk))for(const x of pr.wk.slice(-8)){if(!Array.isArray(x))continue;const key=x[0]+':'+x[2];if(rp.wkSeen.has(key))continue;rp.wkSeen.add(key);if(rp.wkSeen.size>200)rp.wkSeen=new Set([...rp.wkSeen].slice(-100));
+   const u=Number.isInteger(x[0])?WU[x[0]]:null;if(!u||u.dead||sig(u)!==x[1]||!near(h,u,90))continue;
+   const ago=clamp((Date.now()-(+x[2]||0))/1000,0,30),resp=mpN(x[3],3,600,28);
+   u.dead=true;u.hp=0;u.deadT=0;u.state='dead';u.loot=null;u.respawn=Math.max(3,resp-ago);u.plate.style.display='none';u.rt=null;confetti(u.x,u.z,(u.radius||1)+.8,22);
+   if(u.npc)log(esc(u.name)+' falls.','lg-sys');if(P.target===u){P.autoAtk=false;P.clearT=1}}
+  if(Array.isArray(pr.wd))for(const x of pr.wd.slice(0,8)){if(!Array.isArray(x))continue;const u=Number.isInteger(x[0])?WU[x[0]]:null;if(!u||u.dead||sig(u)!==x[1]||!near(h,u,70))continue;
+   const f=mpN(x[2],1,1000,1000)/1000;u.__rhp=Math.max(1,Math.round(f*u.maxHp));u.__rhpT=performance.now();if(u.hp>u.__rhp)u.hp=u.__rhp;
+   const tx=mpN(x[3],-9e4,9e4,u.x*10)/10,tz=mpN(x[4],-9e4,9e4,u.z*10)/10;
+   if(u.state!=='chase'&&u.state!=='return'&&x[5]===1&&Math.hypot(tx-u.x,tz-u.z)<60){u.state='wsm';u.wsT=performance.now();u.wsx=tx;u.wsz=tz;u.wsTg=rp}}};
+ const _pi=pvpIntake;pvpIntake=function(rp,hits){const r=_pi.apply(this,arguments);try{if(rp&&rp.pres)intake(rp,rp.pres)}catch(e){console.warn(e)}return r};
+ // creatures another player is fighting follow that fight here too, until they let go or you join in
+ const _uu=updateUnits;updateUnits=function(dt){const r=_uu.apply(this,arguments);const pn=performance.now();
+  for(const u of WU){if(u.dead)continue;
+   if(u.__rhpT&&pn-u.__rhpT<1500&&u.hp>u.__rhp)u.hp=u.__rhp;
+   if(u.state!=='wsm')continue;if(pn-u.wsT>2500){u.state='return';continue}
+   const dx=u.wsx-u.x,dz=u.wsz-u.z,dd=Math.hypot(dx,dz);let mv=0;if(dd>15){u.x=u.wsx;u.z=u.wsz}else if(dd>.05){const k=Math.min(1,dt*6);u.x+=dx*k;u.z+=dz*k;mv=dd>.3?1:0}
+   const tg=u.wsTg;if(tg&&tg.h)u.face=Math.atan2(tg.x-u.x,tg.z-u.z);u.anim+=dt*(mv?u.speed*1.6:0);u.obj.position.set(u.x,standH(u.x,u.z),u.z);u.obj.rotation.y=u.face;
+   if(u.human)animHero(u.rig,dt,mv,u.anim,0);else animBeast(u.rig,mv,u.anim,0)}
+  if(pn-WS.t>300){WS.t=pn;push()}return r};
 }
 
 {let toSel=false;try{toSel=sessionStorage.getItem('inkfold.toSelect')==='1';sessionStorage.removeItem('inkfold.toSelect')}catch(e){}if(toSel)showSelect();else showTitle()}
