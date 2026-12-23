@@ -3348,7 +3348,7 @@ function mpTick(dt){
  const _sc=showCreate;showCreate=function(s){MP.last='';MP.gift=null;MP.offers.length=0;$('mpOffer').classList.add('hide');$('mpGive').classList.add('hide');$('mpChat').classList.add('hide');
   MP.room&&MP.room.presence({hero:null,gift:null,chat:null,emote:null}).catch(()=>{});for(const rp of MP.rps.values()){mpDropRig(rp);rp.plate.style.display='none';if(rp.bubbleEl)rp.bubbleEl.style.display='none'}return _sc(s)};
  // Transport: the Claude room inside claude.ai; peer-to-peer (Trystero over public Nostr relays) anywhere else, e.g. GitHub Pages.
- const MP_NET={mode:'offline',realm:''};
+ const MP_NET={mode:'offline',realm:''};window.MP_NET=MP_NET;
  const mpStatus=()=>{const r=$('mpNetRow');if(r)r.lastChild.textContent=MP_NET.mode==='claude'?'Multiplayer: Claude room':MP_NET.mode==='p2p'?'Multiplayer: peer-to-peer (realm '+(MP_NET.realm||'public')+')':'Multiplayer: offline';
   const rr=$('mpRealmRow');if(rr){rr.classList.toggle('hide',MP_NET.mode!=='p2p');$('mpRealmN').textContent=MP_NET.realm?'Private realm "'+MP_NET.realm+'". Only people with this link join you.':'Public realm: everyone on this link shares one world.'}};
  const mpUse=(r,m)=>{MP.room=r;MP_NET.mode=m;mpStatus();try{r.onPeers(mpPeers,()=>{MP.room=null;MP_NET.mode='offline';mpStatus()})}catch(e){MP.room=null;MP_NET.mode='offline';mpStatus()}};
@@ -3402,7 +3402,7 @@ function pvpCan(rp,loud){
  if(why){if(loud||PVP.warnT<=0){err(why);PVP.warnT=2}return false}return true}
 function pvpSend(rp,kind,amt,dur){
  const id=Math.random().toString(36).slice(2,11);
- PVP.hits.push({to:rp.peer,id,amt:clamp(Math.round(amt)|0,0,200+40*P.level),dur:+clamp(dur||0,0,8).toFixed(2),kind,t:Date.now()});
+ PVP.hits.push({to:rp.peer,id,amt:clamp(Math.round(amt)|0,0,200+40*P.level),dur:+clamp(dur||0,0,20).toFixed(2),kind,t:Date.now()});
  if(PVP.hits.length>12)PVP.hits.splice(0,PVP.hits.length-12);
  rp.lastHitByMe=performance.now();P.combatT=6;pvpPush()}
 function pvpPush(){if(!MP.room)return;const j=JSON.stringify(PVP.hits);if(j===PVP.lastSent)return;PVP.lastSent=j;MP.room.presence({hits:PVP.hits.length?PVP.hits:null}).catch(()=>{})}
@@ -3412,15 +3412,17 @@ function pvpIntake(rp,hits){
  for(const x of hits.slice(-16)){
   if(!x||typeof x!=='object'||x.to!==MP.me||typeof x.id!=='string'||x.id.length>24||rp.seenHits.has(x.id))continue;
   rp.seenHits.add(x.id);if(rp.seenHits.size>200)rp.seenHits=new Set([...rp.seenHits].slice(-100));
-  const kind=['d','stun','root','slow'].includes(x.kind)?x.kind:null;if(!kind)continue;
+  const kind=['d','stun','root','slow','sap','bleed'].includes(x.kind)?x.kind:null;if(!kind)continue;
   const amt=Number.isInteger(x.amt)?x.amt:-1;if(amt<0||amt>200+40*clamp(rp.h?rp.h.level:1,1,60))continue;
   const h=rp.h;if(!h||h.dead||h.fac===ME.fac||mode!=='game'||P.dead)continue;
   if(P.inst||h.inst||pvpSafe(P,ME.fac)||pvpSafe(h,h.fac))continue;
   if(Math.hypot(h.x-P.x,h.z-P.z)>46)continue;
   const now=performance.now();rp.hitTimes=rp.hitTimes.filter(t=>now-t<1000);if(rp.hitTimes.length>=6)continue;rp.hitTimes.push(now);
-  const dur=mpN(x.dur,0,8,0);
+  const dur=mpN(x.dur,0,20,0);
   if(kind==='d'){if(amt>0)hurtPlayer(amt,rp)}
-  else if(kind==='stun'){P.pvpStunT=Math.max(P.pvpStunT||0,Math.min(2,dur));cancelCast();floatText(P,'Stunned','x')}
+  else if(kind==='stun'){P.pvpStunT=Math.max(P.pvpStunT||0,Math.min(4,dur));P.pvpSap=0;cancelCast();floatText(P,'Stunned','x')}
+  else if(kind==='sap'){if(P.combatT>0||(P.sapImmT||0)>0||P.pvpStunT>0)continue;P.pvpStunT=Math.min(20,dur);P.pvpSap=1;cancelCast();floatText(P,'Sapped','x');log(esc(h.name)+' saps you. Any damage will wake you.','lg-sys');continue}
+  else if(kind==='bleed'){if(amt>0)P.pvpBleed={t:Math.min(15,dur),dps:amt,acc:0,src:rp};continue}
   else if(kind==='root'){P.pvpRootT=Math.max(P.pvpRootT||0,Math.min(3,dur));floatText(P,'Rooted','x')}
   else{P.pvpSlowT=Math.max(P.pvpSlowT||0,Math.min(4,dur));floatText(P,'Slowed','x')}
   P.combatT=6}}
@@ -3434,7 +3436,7 @@ function pvpTick(dt){
   // run the normal damage chain on a stand-in, so crits, talents, forms and leech all apply, then send the result
   const px={x:u.x,z:u.z,radius:u.radius||.8,hp:1e7,maxHp:1e7,dead:false,markT:u.markT||0,state:'pvp',stunT:0};
   _he(px,amt,opts);const dealt=1e7-px.hp;if(dealt>0)pvpSend(u,'d',dealt)};
- const _stn=stun;stun=function(u,s,brk){if(u&&u.isPlayer){if(pvpCan(u,false)){pvpSend(u,'stun',0,s);floatText(u,brk?'Dazed':'Stunned','x')}return}return _stn(u,s,brk)};
+ const _stn=stun;stun=function(u,s,brk){if(u&&u.isPlayer){if(pvpCan(u,false)){pvpSend(u,brk?'sap':'stun',0,s);floatText(u,brk?'Sapped':'Stunned','x')}return}return _stn(u,s,brk)};
  const _rt=rootU;rootU=function(u,s){if(u&&u.isPlayer){if(pvpCan(u,false)){pvpSend(u,'root',0,s);floatText(u,'Rooted','x')}return}return _rt(u,s)};
  const _sl=slowU;slowU=function(u,s,f){if(u&&u.isPlayer){if(pvpCan(u,false)){pvpSend(u,'slow',0,s);floatText(u,'Slowed','x')}return}return _sl(u,s,f)};
  const _en=enemiesNear;enemiesNear=function(x,z,r){const a=_en(x,z,r);for(const rp of MP.rps.values())if(rp.h&&!rp.dead&&rp.rig&&isHostile(rp)&&Math.hypot(rp.x-x,rp.z-z)<r+.8)a.push(rp);return a};
@@ -7527,7 +7529,7 @@ function bbAdd(it,v){if(!it)return;P.bb=Array.isArray(P.bb)?P.bb:[];P.bb.unshift
 }
 // ---- updates: open games check for a new version, save, show a notice, then reload onto it ----
 // version.json sits next to the game on GitHub Pages ({"v":"v14.3"}); bump INK_BUILD and version.json together on every release.
-const INK_BUILD='v15';
+const INK_BUILD='v15.1';
 {const PAGES='https://mimisbrunnrmimir.github.io/inkfold-realms/';
  const onPages=location.hostname==='mimisbrunnrmimir.github.io';
  const isApp=navigator.userAgent.includes('Electron');
@@ -7656,7 +7658,7 @@ Object.assign(ICONS,{
     m.push([u.wid,Math.round(clamp(u.hp/u.maxHp,0,1)*1000),Math.round(u.x*10),Math.round(u.z*10),u.state==='chase'||u.state==='rchase'?1:u.state==='return'?2:0,tg,Math.round(Math.min(u.stunT||0,30)*10),Math.round((u.face||0)*100),u.lunge>.2?1:0,u.tap?short(u.tap):''])}}
   // keep my whole presence under the 4 KiB limit
   let base=0;try{const me=MP.room.peers().find(p=>p.isMe);const o=Object.assign({},me&&me.presence||{});delete o.ws;base=JSON.stringify(o).length}catch(e){}
-  let o={ws:{m,e:WS.ev,k:WS.k,b:Math.floor(Date.now()/5000)}};let j=JSON.stringify(o);while(j.length+base>3950&&o.ws.m.length){o.ws.m.length=Math.floor(o.ws.m.length*.75);j=JSON.stringify(o)}
+  let o={ws:{m,e:WS.ev,k:WS.k,b:Math.floor(Date.now()/5000)}};let j=JSON.stringify(o);while(j.length+base>2900&&o.ws.m.length){o.ws.m.length=Math.floor(o.ws.m.length*.75);j=JSON.stringify(o)}
     if(j===WS.last)return;WS.last=j;MP.room.presence(o).catch(()=>{})};
  // ---------- what others send ----------
  const intake=(rp,pr)=>{const h=rp.h,ws=pr&&pr.ws;if(!h||mode!=='game'||!ws||typeof ws!=='object')return;const me=short(MP.me);
@@ -7745,7 +7747,7 @@ Object.assign(ICONS,{
   for(const u of WU){if(u.dead||!u.plate)continue;const tg=u.state==='wsm'?u.wTap:(u.tap?short(u.tap):'');const grey=!!tg&&tg!==me&&!(typeof ptIsMember==='function'&&[...MP.rps.values()].some(r=>short(r.peer)===tg&&ptIsMember(r.peer)));
    if(grey!==!!u.wGrey){u.wGrey=grey;u.plate.style.filter=grey?'grayscale(1) opacity(.75)':''}}return r};
  // Sap: the target must not already be fighting, on anyone's screen
- const sapA=window.INK_SAP;if(sapA){const _rq=sapA.req;sapA.req=()=>{const t=P.target;if(t&&t.state==='wsm'&&t.mS===1)return 'That target can\'t be sapped';return _rq()}}
+ const sapA=window.INK_SAP;if(sapA){const _rq=sapA.req;sapA.req=()=>{const t=P.target;if(t&&t.isPlayer)return P.stealth?null:'Only usable in Stealth';if(t&&t.state==='wsm'&&t.mS===1)return 'That target can\'t be sapped';return _rq()}}
 }
 
 /* =================== v15 (Michael): the world keeps going in a hidden tab, so a hero can still be hurt and killed; /god for the owner =================== */
@@ -7770,6 +7772,37 @@ Object.assign(ICONS,{
  const _say=mpSay;mpSay=function(msg){const m=typeof msg==='string'?msg.trim():'';const r=/^\/god(?:\s+(\S+))?$/i.exec(m);if(!r)return _say.apply(this,arguments);
   (async()=>{try{let code=r[1]||localStorage.getItem('inkfold.godc')||'';if(!code||await hash(code)!==GH){log('Unknown command.','lg-sys');return}
    localStorage.setItem('inkfold.godc',code);god=!god;if(god){P.hp=P.maxHp;P.res=P.maxRes}badge();log(god?'God mode on: creatures and guards can\'t hurt you. Players still can.':'God mode off.','lg-sys');toast(god?'God mode on':'God mode off','')}catch(e){log('God mode needs a secure page (https).','lg-sys')}})()};
+}
+
+/* =================== v15.1 (Michael): Sap and Garrote work on enemy players the same as on creatures =================== */
+{// Garrote's bleed reaches players too (the victim's game ticks it)
+ const _hp=hurtPlayer;hurtPlayer=function(amt,src){const r=_hp.apply(this,arguments);if(P.pvpSap&&P.pvpStunT>0&&amt>0){P.pvpStunT=0;P.pvpSap=0;P.sapImmT=30;floatText(P,'Awake!','x')}return r};
+ const _uh=updateHud;updateHud=function(dt){const r=_uh.apply(this,arguments);if(mode!=='game')return r;
+  if(P.pvpSap&&!(P.pvpStunT>0)){P.pvpSap=0;P.sapImmT=30}if(P.sapImmT>0)P.sapImmT-=dt;
+  const b=P.pvpBleed;if(b&&!P.dead){b.t-=dt;b.acc+=dt;if(b.acc>=1){b.acc-=1;hurtPlayer(b.dps,b.src)}if(b.t<=0)P.pvpBleed=null}else if(P.dead)P.pvpBleed=null;
+  const el=$('pBuf');if(el){let s=el.querySelector('.pvpS');const want=P.pvpSap&&P.pvpStunT>0?'Sapped '+Math.ceil(P.pvpStunT)+'s':P.pvpStunT>0?'Stunned':P.pvpBleed?'Bleeding '+Math.ceil(P.pvpBleed.t)+'s':'';
+   if(want){if(!s){s=document.createElement('span');s.className='pvpS';el.appendChild(s)}if(s.textContent!==want)s.textContent=want}else if(s)s.remove()}return r};
+ // Garrote on a player: send the bleed along with the stun
+ const fixG=list=>{for(const a of list||[])if(a&&a.name==='Garrote'&&!a.__pv){a.__pv=1;const run=a.run;a.run=function(t){if(t&&t.isPlayer){const dps=Math.round(rollDmg(2,.15));const r=run.apply(this,arguments);if(pvpCan(t,false))pvpSend(t,'bleed',dps,12*curRankMult);return r}return run.apply(this,arguments)}}};
+ const _ew=enterWorld;enterWorld=function(){const r=_ew.apply(this,arguments);P.pvpSap=0;P.sapImmT=0;P.pvpBleed=null;try{if(ME.cls==='inkblade'){const was=P.stealth;P.stealth=true;fixG(ABIL.inkblade);P.stealth=was}}catch(e){}return r};
+}
+
+/* =================== v15.1: a visible online pill, so it's clear which world you're in and who's there =================== */
+{const el=document.createElement('button');el.id='netPill';el.setAttribute('aria-label','Online status');
+ el.style.cssText='position:fixed;z-index:30;right:10px;font:800 12px Grandstander,sans-serif;background:#fff8e6;color:#2b2320;border:2px solid #2b2320;border-radius:12px;padding:2px 9px;cursor:pointer;display:none;min-height:24px';
+ document.body.appendChild(el);let t0=performance.now(),lastTxt='';
+ const world=()=>window.MP_NET.mode==='claude'?'Claude link world':window.MP_NET.mode==='p2p'?'Web world'+(window.MP_NET.realm?' · realm '+window.MP_NET.realm:''):'Offline';
+ const count=()=>{let inGame=0,any=0;for(const rp of MP.rps.values()){any++;if(rp.h)inGame++}return{inGame,any}};
+ const tick=()=>{if(mode!=='game'){el.style.display='none';return}el.style.display='block';const mm=$('mini')||$('minimap');const r=mm&&mm.getBoundingClientRect();el.style.top=((r&&r.bottom>0?r.bottom:190)+6)+'px';
+  const c=count(),on=window.MP_NET.mode==='claude'||window.MP_NET.mode==='p2p';
+  const txt=(on?'🟢 ':'⚪ ')+world()+' · '+(on?(c.inGame===1?'1 other player':c.inGame+' other players'):'solo');
+  if(txt!==lastTxt){lastTxt=txt;el.textContent=txt}};
+ setInterval(tick,1000);
+ el.addEventListener('click',()=>{const c=count();
+  log('Online: '+world()+'. Version '+INK_BUILD+'. '+c.inGame+' other player'+(c.inGame===1?'':'s')+' in game, '+c.any+' connected.','lg-sys');
+  if(window.MP_NET.mode==='claude')log('You only see players who opened this same Claude link. Friends on the web version (mimisbrunnrmimir.github.io/inkfold-realms) are in a separate world.','lg-sys');
+  else if(window.MP_NET.mode==='p2p')log('You see players on the web version'+(window.MP_NET.realm?' in realm '+window.MP_NET.realm:' (public realm)')+'. Players on the Claude link are in a separate world. If someone never shows up, one of the networks may be blocking direct connections (common on mobile data): try Wi-Fi.','lg-sys');
+  else log('Not connected to other players. Check your internet connection and reload.','lg-sys')});
 }
 
 {let toSel=false;try{toSel=sessionStorage.getItem('inkfold.toSelect')==='1';sessionStorage.removeItem('inkfold.toSelect')}catch(e){}if(toSel)showSelect();else showTitle()}
