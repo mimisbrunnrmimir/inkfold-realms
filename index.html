@@ -6419,14 +6419,14 @@ function STEALTH_DET(gap){return gap<5?1.5:4+(gap-5)*2.5}
    run:t=>{const bh=behind(t);hitEnemy(t,rollDmg(30,2.2)*(bh?1.5:1),{melee:1});addCombo(2);if(bh)floatText(t,'From behind!','x')}},
   {name:'Garrote',icon:'blot',cost:35,range:3.6,needT:1,stealthOf:'Smudge',stealthOnly:1,desc:'Stealth only. Choke the target: it is stunned for 2 seconds and bleeds for 12 seconds. Adds 1 Blot.',req:needSt,
    run:t=>{stun(t,2,false);t.burnT=Math.max(t.burnT||0,12*curRankMult);t.burnDps=Math.round(rollDmg(2,.15));t.burnAcc=0;hitEnemy(t,rollDmg(4,.2),{melee:1});addCombo(1)}},
-  {name:'Sap',icon:'blind',cost:25,range:6,needT:1,stealthOf:'Splash Blind',stealthOnly:1,keepStealth:1,desc:'Stealth only, on an enemy that is not fighting (not bosses). Knocks it out for 20 seconds; any damage wakes it. You stay in Stealth.',
+  {name:'Sap',icon:'blind',cost:25,range:6,needT:1,stealthOnly:1,keepStealth:1,desc:'Stealth only, on an enemy that is not fighting (not bosses). Knocks it out for 20 seconds; any damage wakes it. You stay in Stealth.',
    req:()=>{if(!P.stealth)return 'Only usable in Stealth';const t=P.target;if(t&&(t.state==='chase'||t.boss))return 'That target can\'t be sapped';return null},
    run:t=>{stun(t,20,true);floatText(t,'Sapped','x')}},
   Object.assign({},BASE[3],{keepStealth:1}),
   {name:'Leave Stealth',icon:'erase',stealthOf:'Erase',keepStealth:1,desc:'Step out of Stealth.',run:()=>leaveStealth()}];
  Object.defineProperty(ABIL,'inkblade',{enumerable:true,configurable:true,get(){return P.stealth&&ME.cls==='inkblade'?ST:BASE}});
  ERASE.desc='Out of combat: slip into Stealth. In combat: drop all threat, vanish, and slip into Stealth (60 second cooldown). In Stealth, abilities 1-3 become Ambush, Garrote and Sap.';
- const _er=ERASE.run;ERASE.run=function(){const fight=inCombatNow();if(fight)_er();ERASE._fight=fight;enterStealth()};
+ window.INK_SAP=ST[2];const _er=ERASE.run;ERASE.run=function(){const fight=inCombatNow();if(fight)_er();ERASE._fight=fight;enterStealth()};
  const STM=new Map();
  function stealthLook(on){const g=P.rig&&P.rig.g;if(!g)return;g.traverse(o=>{if(!o.isMesh||!o.material||o===P.rig.hit)return;
    if(on){if(!STM.has(o)){STM.set(o,o.material);const m=(Array.isArray(o.material)?o.material:[o.material]).map(x=>{const c=x.clone();c.transparent=true;c.opacity=.35;c.depthWrite=false;return c});o.material=Array.isArray(o.material)?m:m[0]}}
@@ -7527,7 +7527,7 @@ function bbAdd(it,v){if(!it)return;P.bb=Array.isArray(P.bb)?P.bb:[];P.bb.unshift
 }
 // ---- updates: open games check for a new version, save, show a notice, then reload onto it ----
 // version.json sits next to the game on GitHub Pages ({"v":"v14.3"}); bump INK_BUILD and version.json together on every release.
-const INK_BUILD='v14.3';
+const INK_BUILD='v14.4';
 {const PAGES='https://mimisbrunnrmimir.github.io/inkfold-realms/';
  const onPages=location.hostname==='mimisbrunnrmimir.github.io';
  const isApp=navigator.userAgent.includes('Electron');
@@ -7551,6 +7551,14 @@ const INK_BUILD='v14.3';
    el.querySelector('#updB').onclick=go;const t=setInterval(()=>{n--;const s=document.getElementById('updS');if(s)s.textContent=n;if(n<=0){clearInterval(t);go()}},1000);
   }catch(e){}finally{busy=false}}
  setTimeout(check,15000);setInterval(check,120000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+}
+
+/* =================== v14.4 (Michael): Inkblade damage +6%; Sap is its own skill, learned from the class trainer at level 6 =================== */
+{const SAP=window.INK_SAP;
+ const _te=trEntries;trEntries=function(cls){const L=_te.apply(this,arguments);if((cls||ME.cls)==='inkblade'&&SAP&&!L.some(e=>e.key==='Sap'))L.push({key:'Sap',a:SAP,lv:6,cost:60});return L};
+ const _he=hitEnemy;hitEnemy=function(u,amt,opts){if(ME.cls==='inkblade'&&amt>0&&u&&!u.isPlayer)amt*=1.06;return _he.call(this,u,amt,opts)};
+ // heroes who already had Sap (it used to come with Splash Blind) keep it
+ const _ew=enterWorld;enterWorld=function(sv){const r=_ew.apply(this,arguments);if(ME.cls==='inkblade'&&P.known&&P.known.Erase&&!P.known.Sap&&P.level>=6){P.known.Sap=Math.max(1,P.known['Splash Blind']||1)}return r};
 }
 
 {let toSel=false;try{toSel=sessionStorage.getItem('inkfold.toSelect')==='1';sessionStorage.removeItem('inkfold.toSelect')}catch(e){}if(toSel)showSelect();else showTitle()}
