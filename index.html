@@ -3349,6 +3349,8 @@ function mpTick(dt){
   MP.room&&MP.room.presence({hero:null,gift:null,chat:null,emote:null}).catch(()=>{});for(const rp of MP.rps.values()){mpDropRig(rp);rp.plate.style.display='none';if(rp.bubbleEl)rp.bubbleEl.style.display='none'}return _sc(s)};
  // Transport: the Claude room inside claude.ai; peer-to-peer (Trystero over public Nostr relays) anywhere else, e.g. GitHub Pages.
  const MP_NET={mode:'offline',realm:''};window.MP_NET=MP_NET;
+ const MP_SIG=['wss://relay.damus.io','wss://nos.lol','wss://relay.primal.net','wss://relay.nostr.net','wss://offchain.pub','wss://relay.snort.social'];
+ const MP_FB=['wss://relay.damus.io','wss://nos.lol','wss://relay.primal.net','wss://relay.nostr.net'];
  const mpStatus=()=>{const r=$('mpNetRow');if(r)r.lastChild.textContent=MP_NET.mode==='claude'?'Multiplayer: Claude room':MP_NET.mode==='p2p'?'Multiplayer: peer-to-peer (realm '+(MP_NET.realm||'public')+')':'Multiplayer: offline';
   const rr=$('mpRealmRow');if(rr){rr.classList.toggle('hide',MP_NET.mode!=='p2p');$('mpRealmN').textContent=MP_NET.realm?'Private realm "'+MP_NET.realm+'". Only people with this link join you.':'Public realm: everyone on this link shares one world.'}};
  const mpUse=(r,m)=>{MP.room=r;MP_NET.mode=m;mpStatus();try{r.onPeers(mpPeers,()=>{MP.room=null;MP_NET.mode='offline';mpStatus()})}catch(e){MP.room=null;MP_NET.mode='offline';mpStatus()}};
@@ -3361,8 +3363,10 @@ function mpTick(dt){
  async function mpP2P(){
   MP_NET.realm=mpRealm();
   let joinRoom=window.__INKFOLD_TRYSTERO_MOCK&&window.__INKFOLD_TRYSTERO_MOCK.joinRoom;
-  if(!joinRoom)joinRoom=(await import('https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm')).joinRoom;
-  const tr=joinRoom({appId:'inkfold-realms'},'inkfold-realms-v1'+(MP_NET.realm?'-'+MP_NET.realm:''));
+  let TMOD=null;if(!joinRoom){TMOD=await import('https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm');joinRoom=TMOD.joinRoom}MP_NET.tmod=TMOD;
+  // v15.2: a fixed set of big, long-running public relays for finding each other (the library's own pick for this game had gone quiet)
+  const tr=joinRoom({appId:'inkfold-realms',relayConfig:{urls:MP_SIG}},'inkfold-realms-v1'+(MP_NET.realm?'-'+MP_NET.realm:''));
+  try{tr.onError&&tr.onError(e=>{if(e&&e.code==='peer-connect-failed'){MP_NET.fail=(MP_NET.fail|0)+1;MP_NET.failIds=MP_NET.failIds||new Set();MP_NET.failIds.add(String(e.peerId))}})}catch(e){}
   const act=tr.makeAction('pres');
   let selfId='p'+Math.random().toString(36).slice(2,12);try{const me=await tr.getSelf();if(me&&me.peerId)selfId=String(me.peerId)}catch(e){}
   const others=new Map(),hs=[],chs=[];let mine=Object.freeze({}),myT=Date.now(),snap=Object.freeze([]),con=false,timer=0,lastSent=0,pend={joined:[],left:[],updated:[]},sched=false;
@@ -3371,13 +3375,35 @@ function mpTick(dt){
   const flush=()=>{sched=false;rebuild();const ch={peers:snap,joined:pend.joined,left:pend.left,updated:pend.updated};pend={joined:[],left:[],updated:[]};for(const h of hs.slice()){try{h(ch)}catch(e){console.warn(e)}}};
   const queue=(k,p)=>{pend[k].push(p);if(!sched){sched=true;(window.requestAnimationFrame||setTimeout)(flush)}};
   const send=()=>{timer=0;lastSent=Date.now();act.send(mine).catch(()=>{})};
-  const setPeer=(id,pr)=>{const was=others.has(id);const o={p:mkPeer(id,pr,Date.now(),false),n:0,t0:Date.now()};const old=others.get(id);if(old){o.n=old.n;o.t0=old.t0}others.set(id,o);queue(was?'updated':'joined',o.p)};
+  const setPeer=(id,pr,via)=>{const was=others.has(id);const o={p:mkPeer(id,pr,Date.now(),false),n:0,t0:Date.now(),via:via||'d',seen:Date.now()};const old=others.get(id);if(old){o.n=old.n;o.t0=old.t0;if(!via)o.dT=Date.now();else o.dT=old.dT}else if(!via)o.dT=Date.now();others.set(id,o);queue(was?'updated':'joined',o.p)};
+  MP_NET.others=others;
   tr.onPeerJoin(c=>{const id=String(c.peerId);if(!others.has(id))setPeer(id,Object.freeze({}));act.send(mine,{target:id}).catch(()=>{})});
   tr.onPeerLeave(c=>{const id=String(c.peerId),o=others.get(id);if(!o)return;others.delete(id);queue('left',o.p)});
   act.onMessage((d,c)=>{const id=String(c&&c.peerId||'');if(!id||id===selfId)return;if(!d||typeof d!=='object'||Array.isArray(d))return;
    const o=others.get(id),now=Date.now();if(o){if(now-o.t0>1000){o.t0=now;o.n=0}if(++o.n>40)return}
    let j;try{j=JSON.stringify(d)}catch(e){return}if(j.length>4096)return;
    let pr;try{pr=JSON.parse(j)}catch(e){return}setPeer(id,Object.freeze(pr))});
+  // v15.2 fallback: when two players can't link directly (common on mobile data), their updates also travel through public Nostr relays.
+  // No account: each session signs with a throwaway key. Updates go out about every 1.5 s, so these players move a little less smoothly.
+  (async()=>{try{const NT=await import('https://cdn.jsdelivr.net/npm/nostr-tools@2.10.4/+esm');const sk=NT.generateSecretKey();
+   const KIND=25078,TAG='inkfold-mp-v1'+(MP_NET.realm?'-'+MP_NET.realm:'');const socks=new Map();MP_NET.fb=socks;let lastPub='',lastT=0;
+   const open=url=>{let ws;try{ws=new WebSocket(url)}catch(e){return}const o={ws,ok:false};socks.set(url,o);
+    ws.onopen=()=>{o.ok=true;try{ws.send(JSON.stringify(['REQ','ink',{kinds:[KIND],'#t':[TAG],since:Math.floor(Date.now()/1000)-10}]))}catch(e){}};
+    ws.onclose=()=>{o.ok=false;setTimeout(()=>open(url),15000)};ws.onerror=()=>{};
+    ws.onmessage=m=>{let d;try{d=JSON.parse(m.data)}catch(e){return}if(!Array.isArray(d)||d[0]!=='EVENT'||!d[2])return;const ev=d[2];
+     if(typeof ev.content!=='string'||ev.content.length>6000||ev.kind!==KIND)return;let c;try{c=JSON.parse(ev.content)}catch(e){return}
+     if(!c||typeof c.id!=='string'||c.id.length>40||c.id===selfId||!c.p||typeof c.p!=='object'||Array.isArray(c.p))return;
+     const old=others.get(c.id);if(old&&old.via==='d'&&Date.now()-(old.dT||0)<8000)return;   // a direct link is working: ignore the slow copy
+     if((+c.t||0)<=(old&&old.rt||0))return;
+     try{if(!NT.verifyEvent(ev))return}catch(e){return}
+     setPeer(c.id,Object.freeze(c.p),'r');const n=others.get(c.id);if(n)n.rt=+c.t||0}};
+   for(const u of MP_FB)open(u);
+   setInterval(()=>{const now=Date.now();
+    // drop relay-only players who went quiet
+    for(const [id,o] of others)if(o.via==='r'&&now-o.seen>15000){others.delete(id);queue('left',o.p)}
+    let j;try{j=JSON.stringify(mine)}catch(e){return}if(j==='{}')return;if(j===lastPub&&now-lastT<5000)return;if(now-lastT<1400)return;lastPub=j;lastT=now;
+    const ev=NT.finalizeEvent({kind:KIND,created_at:Math.floor(now/1000),tags:[['t',TAG]],content:JSON.stringify({id:selfId,t:now,p:mine})},sk);const msg=JSON.stringify(['EVENT',ev]);
+    for(const o of socks.values())if(o.ok)try{o.ws.send(msg)}catch(e){}},500)}catch(e){console.warn('Inkfold: relay fallback unavailable',e&&e.message)}})();
   const room={
    presence(patch){if(!patch||typeof patch!=='object')return Promise.reject({code:'invalid_argument'});const m={...mine};for(const k in patch){if(patch[k]===null)delete m[k];else m[k]=patch[k]}
     let j;try{j=JSON.stringify(m)}catch(e){return Promise.reject({code:'invalid_argument'})}if(j.length>4096)return Promise.reject({code:'invalid_argument',message:'presence over 4 KiB'});
@@ -7529,7 +7555,7 @@ function bbAdd(it,v){if(!it)return;P.bb=Array.isArray(P.bb)?P.bb:[];P.bb.unshift
 }
 // ---- updates: open games check for a new version, save, show a notice, then reload onto it ----
 // version.json sits next to the game on GitHub Pages ({"v":"v14.3"}); bump INK_BUILD and version.json together on every release.
-const INK_BUILD='v15.1';
+const INK_BUILD='v15.2';
 {const PAGES='https://mimisbrunnrmimir.github.io/inkfold-realms/';
  const onPages=location.hostname==='mimisbrunnrmimir.github.io';
  const isApp=navigator.userAgent.includes('Electron');
@@ -7801,7 +7827,11 @@ Object.assign(ICONS,{
  el.addEventListener('click',()=>{const c=count();
   log('Online: '+world()+'. Version '+INK_BUILD+'. '+c.inGame+' other player'+(c.inGame===1?'':'s')+' in game, '+c.any+' connected.','lg-sys');
   if(window.MP_NET.mode==='claude')log('You only see players who opened this same Claude link. Friends on the web version (mimisbrunnrmimir.github.io/inkfold-realms) are in a separate world.','lg-sys');
-  else if(window.MP_NET.mode==='p2p')log('You see players on the web version'+(window.MP_NET.realm?' in realm '+window.MP_NET.realm:' (public realm)')+'. Players on the Claude link are in a separate world. If someone never shows up, one of the networks may be blocking direct connections (common on mobile data): try Wi-Fi.','lg-sys');
+  else if(window.MP_NET.mode==='p2p'){const N=window.MP_NET;let sig=0,sigT=0;try{const m=N.tmod&&N.tmod.getRelaySockets&&N.tmod.getRelaySockets();if(m)for(const k in m){sigT++;if(m[k]&&m[k].readyState===1)sig++}}catch(e){}
+   let fb=0,fbT=0;if(N.fb)for(const o of N.fb.values()){fbT++;if(o.ok)fb++}let d=0,r=0;if(N.others)for(const o of N.others.values()){if(o.via==='r')r++;else d++}
+   log('Connection check: finding servers '+sig+' of '+(sigT||MP_SIG.length)+' connected. Backup servers '+fb+' of '+(fbT||MP_FB.length)+' connected. Players linked directly: '+d+'. Players reached through backup servers: '+r+'. Direct links that failed: '+(N.fail|0)+'.','lg-sys');
+   if(!sig&&!fb)log('No servers reachable: this network may block them. Try another network.','lg-sys');else if((N.fail|0)>0&&!r)log('Players were found but a direct link failed; the backup servers will carry their updates instead.','lg-sys')}
+  if(window.MP_NET.mode==='p2p')log('You see players on the web version'+(window.MP_NET.realm?' in realm '+window.MP_NET.realm:' (public realm)')+'. Players on the Claude link are in a separate world. If someone never shows up, one of the networks may be blocking direct connections (common on mobile data): try Wi-Fi.','lg-sys');
   else log('Not connected to other players. Check your internet connection and reload.','lg-sys')});
 }
 
