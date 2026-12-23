@@ -2986,7 +2986,7 @@ function die(src){
  if(RACE[ME.race].relight&&P.relightT<=0){P.hp=Math.round(P.maxHp*.2);P.relightT=600;toast('Relight','Your wick catches again.');confetti(P.x,P.z,1.5,20,0xf6a23c);return}
  P.hp=0;P.dead=true;P.autoAtk=false;cancelCast();P.dash=null;dropAggro();$('deadP').textContent=(src?src.name+' tore you apart.':'You fell.')+' Your hero will return to camp with full health.';$('dead').classList.remove('hide');P.rig.body.rotation.x=-Math.PI/2;P.rig.body.position.y=.3}
 function respawnPlayer(){cancelCast();P.dash=null;P.queued=null;P.buffs={};P.combo=0;P.vy=0;const c=FACTIONS[ME.fac].camp;P.x=c.x+2;P.z=c.z+2;P.y=standH(P.x,P.z);P.dead=false;P.hp=P.maxHp;P.res=CLASSES[ME.cls].res.start?P.maxRes:0;P.rig.body.rotation.x=0;P.rig.body.position.y=0;$('dead').classList.add('hide');setTarget(null);save()}
-$('rel').addEventListener('click',respawnPlayer);
+$('rel').addEventListener('click',()=>respawnPlayer()); // v14: call the wrapped version (zone respawn, mounts, stealth)
 
 function animHero(rig,dt,moveAmt,phase,atk){ // v12: blended, frame-rate independent hero animation
  const now=performance.now()*.001,dead=!!rig.body.rotation.x,id=(rig.g.id||0)*1.37;dt=Math.min(Math.max(dt||.016,0),.1);
@@ -6213,7 +6213,7 @@ body.touch #joy.on{opacity:1;transition:none}
  canvas.addEventListener('pointerdown',()=>qe.classList.remove('qopen'));
  // ---- touch: attack buttons pick the nearest enemy ahead when you have no usable target ----
  const nearFoe=a=>{const fx=-Math.sin(yaw),fz=-Math.cos(yaw),rg=(a.range||5)+1;let best=null,bs=1e9;
-  for(const u of units){if(u.dead||!isHostile(u))continue;const dx=u.x-P.x,dz=u.z-P.z,d=Math.hypot(dx,dz);if(d>rg+(u.radius||1))continue;const s=d*(1.7-(dx*fx+dz*fz)/(d||1))+(d>rg+(u.radius||1)?40:0);if(s<bs){bs=s;best=u}}return best};
+  for(const u of units){if(u.dead||!isHostile(u))continue;const dx=u.x-P.x,dz=u.z-P.z,d=Math.hypot(dx,dz);if(d>rg+(u.radius||1))continue;const s=d*(1.7-(dx*fx+dz*fz)/(d||1))+(d>rg+(u.radius||1)?40:0)+(u.neutral&&u.state!=='chase'?25:0);if(s<bs){bs=s;best=u}}return best};
  const _ua=useAbility;useAbility=function(i){
   if(MB&&mode==='game'&&!P.dead){const a=ABIL[ME.cls]&&ABIL[ME.cls][i];const t=P.target;
    if(a&&a.needT&&(!t||t.dead||!isHostile(t))&&!window.__fromQueue&&performance.now()-(window.__tgtDiedT||0)>1500){const u=nearFoe(a);if(u)setTarget(u)}}
@@ -6237,8 +6237,8 @@ body.touch #joy.on{opacity:1;transition:none}
 }
 /* =================== v13 PHONES: panels as full-screen sheets, back button, title/select fit, adaptive resolution =================== */
 // Everything here only acts on touch devices (isTouch / body.touch); a computer with a mouse is unchanged.
-{const BIG=['bag','tal','trn','sheet','vend','qlog','craft','wmap','help','dngw'],SMALL=['dlg','lootw'],ALL=BIG.concat(SMALL);
- const CLOSER={bag:'bagX',tal:'talX',trn:'trnX',sheet:'sheetX',wmap:'wmX',craft:'crX',vend:'vX',qlog:'qlX',help:'helpX'};
+{const BIG=['bag','tal','trn','sheet','vend','qlog','craft','wmap','help','dngw','ah','sndP','stab'],SMALL=['dlg','lootw','wq'],ALL=BIG.concat(SMALL); // v14: auction, sound, stable sheets; quest-board dialog
+ const CLOSER={bag:'bagX',tal:'talX',trn:'trnX',sheet:'sheetX',wmap:'wmX',craft:'crX',vend:'vX',qlog:'qlX',help:'helpX',ah:'ahX',sndP:'sndX',stab:'stX'};
  const sel=a=>a.map(i=>'body.touch #'+i).join(',');
  const st=document.createElement('style');st.textContent=`
 body.touch{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
@@ -6446,7 +6446,7 @@ if(isTouch){
  const _uh=updateHud;updateHud=function(dt){_uh(dt);if(!P.stealth)return;
   if(ME.cls!=='inkblade'||P.dead||mode!=='game'){leaveStealth();return}
   P.autoAtk=false;if(!P.buffs.veil)P.buffs.veil={t:1e9,stealth:1};if(P.rig){P.rig.g.visible=true;if(!P.rig._st)stealthLook(true)}
-  for(const u of units){if(u.dead||!isHostile(u)||u.npc||u.isPlayer||u.state==='chase'||(u.stunT>0))continue;const det=2.2+Math.max(0,(u.level|0)-(P.level|0))*.6;
+  for(const u of units){if(u.dead||!isHostile(u)||u.npc||u.isPlayer||u.neutral||u.state==='chase'||(u.stunT>0))continue;const det=2.2+Math.max(0,(u.level|0)-(P.level|0))*.6;
    if(Math.hypot(u.x-P.x,u.z-P.z)<det){leaveStealth(u.name+' spots you!');u.state='chase';break}}};
 }
 
@@ -6486,7 +6486,7 @@ body.touch.v131tf #toast,body.touch.v131tf #hud #toast{top:calc(var(--st,8px) + 
   for(const u of units){const m=markOf(u);if(m){if(m.material===MARK.busy)m.visible=false;if(m.scale.x!==1.1)m.scale.set(1.1,1.1,1)}if(u.tmark&&u.tmark.scale.x!==1)u.tmark.scale.set(1,1,1);if(u.vmark&&u.vmark.scale.x!==1)u.vmark.scale.set(1,1,1);
    const pl=u.plate;if(!pl||u.dead&&!pl.classList.contains('lootp'))continue;const h=isHostile(u),d=dist(u,P);if(h&&!u.dead&&!u.npc&&d<30)foes=true;
    if(pl.style.display==='none'||pl.classList.contains('lootp'))continue;
-   const keep=u===P.target||(h&&(u.state==='chase'||d<16))||(u.giver&&!h&&m&&m.visible&&m.material!==MARK.busy&&d<26);
+   const keep=u===P.target||(h&&(u.state==='chase'||(!u.neutral&&d<16)))||(u.giver&&!h&&m&&m.visible&&m.material!==MARK.busy&&d<26);
    if(!keep)pl.style.display='none'}
   if(typeof MP!=='undefined'&&MP.rps)for(const rp of MP.rps.values()){if(rp.plate&&rp!==P.target&&rp.plate.style.display!=='none'&&!(isHostile(rp)&&dist(rp,P)<20))rp.plate.style.display='none'}
   document.body.classList.toggle('v131tf',!$('tf').classList.contains('hide'));
@@ -6531,6 +6531,959 @@ body.touch #quest .qp{display:block!important;font-weight:700;color:#4a3a2a}
  const _uh=updateHud;updateHud=function(dt){_uh(dt);if(document.body.classList.contains('touch')){const has=!!(P.target&&!P.target.dead);if(document.body.classList.contains('hastgt')!==has)document.body.classList.toggle('hastgt',has);
 }};
 }
+
+/* =================== v14 (Michael): CLOUD SAVES and the AUCTION HOUSE, over free public Nostr relays =================== */
+// No server and no sign-up. Cloud save: a random cloud code (INK-XXXX-XXXX-XXXX-XXXX) is stretched (PBKDF2) into a signing key and an
+// AES key. The whole account (every hero, deletions, auction escrow) is gzipped, encrypted with AES-GCM and stored as one replaceable
+// Nostr event (kind 30078, d=inkfold-save) on several public relays. Only someone with the code can find or read it. Typing the code on
+// another device downloads and merges it (newest copy of each hero wins, after you confirm). Saves upload about once a minute while
+// you play and when the page is hidden. Local saves work exactly as before; if the relays can't be reached, nothing changes.
+// Auction house: global (both factions trade). Listings and buy claims are public signed Nostr events. The earliest claim on a listing
+// wins: the buyer's game grants the item when its claim is first, and the seller's game pays the marks when it next syncs.
+// Honest limits: this is a client-side game, so a modified client could cheat (fake items, backdated claims). Fine for friends.
+{
+const NOSTR_URL='https://cdn.jsdelivr.net/npm/nostr-tools@2.10.4/+esm';
+const RELAYS=(()=>{try{const r=JSON.parse(localStorage.getItem('inkfold.relays')||'null');if(Array.isArray(r)&&r.length)return r.filter(x=>typeof x==='string'&&/^wss?:\/\//.test(x)).slice(0,6)}catch(e){}
+ return['wss://relay.damus.io','wss://nos.lol','wss://relay.primal.net','wss://offchain.pub']})();
+const KIND=30078,TAG_AH='inkfold-ah-v1',TAG_AHC='inkfold-ahc-v1',now=()=>Math.floor(Date.now()/1000);
+let NT=null;const nt=async()=>NT||(NT=await import(NOSTR_URL));
+const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join(''),unhex=h=>new Uint8Array((h.match(/../g)||[]).map(x=>parseInt(x,16)));
+const b64=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)},unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+// ---- a tiny relay client: REQ / EVENT / EOSE / OK ----
+const SOCK=new Map();
+function relay(url){let r=SOCK.get(url);if(r&&r.ws&&r.ws.readyState<=1)return r;
+ r={url,ws:null,subs:new Map(),oks:new Map()};SOCK.set(url,r);
+ r.open=new Promise((res,rej)=>{let ws;try{ws=new WebSocket(url)}catch(e){rej(e);return}r.ws=ws;const t=setTimeout(()=>{rej(new Error('timeout'));try{ws.close()}catch(_){}},6000);
+  ws.onopen=()=>{clearTimeout(t);res(r)};ws.onerror=()=>{clearTimeout(t);rej(new Error('relay error'))};
+  ws.onclose=()=>{clearTimeout(t);rej(new Error('closed'));if(SOCK.get(url)===r)SOCK.delete(url);for(const s of [...r.subs.values()])s.end();for(const o of [...r.oks.values()])o(false)};
+  ws.onmessage=m=>{let d;try{d=JSON.parse(m.data)}catch(e){return}if(!Array.isArray(d))return;const s=r.subs.get(d[1]);
+   if(d[0]==='EVENT'&&s)s.ev(d[2]);else if((d[0]==='EOSE'||d[0]==='CLOSED')&&s)s.end();else if(d[0]==='OK'){const o=r.oks.get(d[1]);if(o){r.oks.delete(d[1]);o(!!d[2])}}}});
+ r.open.catch(()=>{if(SOCK.get(url)===r)SOCK.delete(url)});return r}
+// events from every reachable relay, deduped and signature-checked; reached = how many relays answered
+async function query(filters,ms){const out=new Map();let reached=0;
+ await Promise.all(RELAYS.map(async u=>{let r;try{r=await relay(u).open}catch(e){return}reached++;
+  await new Promise(res=>{const id='q'+Math.random().toString(36).slice(2,10);let done=false;
+   const end=()=>{if(done)return;done=true;clearTimeout(t);r.subs.delete(id);try{r.ws.send(JSON.stringify(['CLOSE',id]))}catch(_){}res()};const t=setTimeout(end,ms||5000);
+   r.subs.set(id,{ev:e=>{if(e&&typeof e.id==='string'&&!out.has(e.id))out.set(e.id,e)},end});try{r.ws.send(JSON.stringify(['REQ',id,...filters]))}catch(e){end()}})}));
+ const N=await nt();return{reached,evs:[...out.values()].filter(e=>{try{return N.verifyEvent(e)}catch(_){return false}})}}
+async function publish(ev){let ok=0;await Promise.all(RELAYS.map(async u=>{let r;try{r=await relay(u).open}catch(e){return}
+  await new Promise(res=>{const t=setTimeout(()=>{r.oks.delete(ev.id);res()},6000);r.oks.set(ev.id,g=>{clearTimeout(t);if(g)ok++;res()});try{r.ws.send(JSON.stringify(['EVENT',ev]))}catch(e){clearTimeout(t);r.oks.delete(ev.id);res()}})}));return ok}
+async function sign(sk,tags,content,kind){const N=await nt();return N.finalizeEvent({kind:kind||KIND,created_at:now(),tags,content},sk)}
+const newest=evs=>evs.slice().sort((a,b)=>b.created_at-a.created_at||(a.id<b.id?-1:1))[0]||null;
+const UNAVAIL='Cloud features are unavailable here: the save network can\'t be reached. Use the web version or the Windows app, or check your connection.';
+
+// ---- cloud code and keys ----
+const B32='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function newCode(){const b=crypto.getRandomValues(new Uint8Array(16));let s='';for(const x of b)s+=B32[x&31];return 'INK-'+s.slice(0,4)+'-'+s.slice(4,8)+'-'+s.slice(8,12)+'-'+s.slice(12)}
+function normCode(c){let s=String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(s.length===19&&s.startsWith('INK'))s=s.slice(3);s=s.replace(/0/g,'O').replace(/1/g,'I');return s.length===16&&[...s].every(ch=>B32.includes(ch))?s:null}
+const fmtCode=s=>'INK-'+s.slice(0,4)+'-'+s.slice(4,8)+'-'+s.slice(8,12)+'-'+s.slice(12);
+const KEYS=new Map();
+async function derive(code){const s=normCode(code);if(!s)throw new Error('bad code');if(KEYS.has(s))return KEYS.get(s);const te=new TextEncoder();
+ const base=await crypto.subtle.importKey('raw',te.encode(s),'PBKDF2',false,['deriveBits']);
+ const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt:te.encode('inkfold-cloud-v1'),iterations:120000,hash:'SHA-256'},base,512));
+ const N=await nt();const sk=bits.slice(0,32);const pk=N.getPublicKey(sk);const aes=await crypto.subtle.importKey('raw',bits.slice(32),'AES-GCM',false,['encrypt','decrypt']);
+ const k={sk,pk,aes};KEYS.set(s,k);return k}
+async function gz(u,dir){if(typeof CompressionStream==='undefined')return null;const cs=dir?new CompressionStream('gzip'):new DecompressionStream('gzip');
+ return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(cs)).arrayBuffer())}
+async function seal(k,obj){let raw=new TextEncoder().encode(JSON.stringify(obj)),tag='p1:';const z=await gz(raw,true);if(z){raw=z;tag='g1:'}
+ const iv=crypto.getRandomValues(new Uint8Array(12));const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k.aes,raw));const all=new Uint8Array(12+ct.length);all.set(iv);all.set(ct,12);return tag+b64(all)}
+async function unseal(k,str){const tag=String(str).slice(0,3),all=unb64(String(str).slice(3));const pt=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:all.slice(0,12)},k.aes,all.slice(12)));
+ const raw=tag==='g1:'?await gz(pt,false):pt;return JSON.parse(new TextDecoder().decode(raw))}
+
+// ---- the account: every hero on this device, deletions, auction escrow ----
+const CFG_K='inkfold.cloud',DEL_K='inkfold.cloud.del',AH_K='inkfold.ah',AHSK_K='inkfold.ahsk',PAY_K='inkfold.ah.pay';
+const jget=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||'null');return v==null?d:v}catch(e){return d}},jset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const cfg=()=>{const c=jget(CFG_K,null);return c&&typeof c==='object'?c:{on:false}};
+function tombs(){const d=jget(DEL_K,{}),c=cfg(),o=chIndex();if(Array.isArray(c.known))for(const id of c.known)if(!o.order.includes(id)&&!d[id])d[id]=Date.now();jset(DEL_K,d);return d}
+function localAcc(){const o=chIndex(),chars={};for(const id of o.order){const v=chLoad(id);if(v)chars[id]=v}return{v:1,order:o.order.filter(id=>chars[id]),chars,del:tombs(),ah:ahMine(),ahsk:localStorage.getItem(AHSK_K)||'',pay:jget(PAY_K,{})}}
+const sAt=v=>(v&&+v.savedAt)||0;
+// pure merge: newest copy of each hero wins; a deletion wins over any copy saved before it. lockFac keeps one faction.
+function mergeAcc(a,b,lockFac){const del=Object.assign({},b.del||{});for(const k in (a.del||{}))del[k]=Math.max(del[k]||0,a.del[k]);
+ const chars={},skipped=[];const ids=[...(a.order||[]),...(b.order||[]).filter(id=>!(a.order||[]).includes(id))];
+ for(const id of ids){const x=a.chars&&a.chars[id],y=b.chars&&b.chars[id];let v=x&&y?(sAt(y)>sAt(x)?y:x):(x||y);if(!v||!validSave(v))continue;if(del[id]&&del[id]>sAt(v))continue;
+  if(lockFac&&v.me.fac!==lockFac){skipped.push(v.me.name);continue}chars[id]=v}
+ let order=ids.filter(id=>chars[id]);if(order.length>CH_MAX){for(const id of order.slice(CH_MAX))skipped.push(chars[id].me.name+' (hero limit)');order=order.slice(0,CH_MAX)}
+ const ah=new Map();for(const e of [...(b.ah||[]),...(a.ah||[])])if(e&&e.lid){const o=ah.get(e.lid);if(!o||(e.u|0)>=(o.u|0))ah.set(e.lid,e)}
+ const pay=Object.assign({},b.pay||{});for(const k in (a.pay||{}))pay[k]=Object.assign({},pay[k]||{},a.pay[k]);
+ return{v:1,order,chars:Object.fromEntries(order.map(id=>[id,chars[id]])),del,ah:[...ah.values()],ahsk:a.ahsk||b.ahsk||'',pay,skipped}}
+// what applying cloud over this device would change
+function diffAcc(loc,m){const add=[],upd=[],rem=[];for(const id of m.order){const l=loc.chars[id];if(!l)add.push(m.chars[id].me.name);else if(sAt(m.chars[id])>sAt(l))upd.push(m.chars[id].me.name)}
+ for(const id of loc.order)if(!m.chars[id])rem.push(loc.chars[id].me.name);return{add,upd,rem,any:add.length+upd.length+rem.length>0}}
+function applyAcc(m){const o=chIndex();for(const id of o.order)if(!m.chars[id]){try{localStorage.removeItem(chKey(id))}catch(e){}}
+ for(const id of m.order)jset(chKey(id),m.chars[id]);chSetIndex({order:m.order.slice(),active:m.order.includes(o.active)?o.active:(m.order[0]||null)});
+ jset(DEL_K,m.del||{});jset(AH_K,m.ah||[]);if(m.ahsk&&!localStorage.getItem(AHSK_K))localStorage.setItem(AHSK_K,m.ahsk);jset(PAY_K,m.pay||{});
+ const c=cfg();c.known=m.order.slice();jset(CFG_K,c)}
+async function fetchCloud(k){const {reached,evs}=await query([{kinds:[KIND],authors:[k.pk],'#d':['inkfold-save'],limit:3}],5000);if(!reached)throw new Error('offline');
+ const e=newest(evs.filter(e=>e.pubkey===k.pk));if(!e)return null;return await unseal(k,e.content)}
+const CS={busy:false,dirty:false,last:0,cloud:null,incoming:null,err:''};
+// upload: merge this device with what the cloud has (nothing is lost), publish, and remember if the cloud has newer heroes for here
+async function sync(quick){const c=cfg();if(!c.on||!c.code||CS.busy)return;CS.busy=true;try{const k=await derive(c.code);let cloud=CS.cloud;
+  if(!quick||!cloud){try{cloud=await fetchCloud(k)}catch(e){CS.err=UNAVAIL;cloudUI();return}}
+  const loc=localAcc();if(!loc.order.length&&!cloud){return}
+  const lk=loc.order.length?loc.chars[loc.order[0]].me.fac:null,m=cloud?mergeAcc(loc,cloud,lk):mergeAcc(loc,{},lk);delete m.skipped;
+  const ev=await sign(k.sk,[['d','inkfold-save']],await seal(k,Object.assign({t:Date.now()},m)));
+  if(ev.content.length>120000){CS.err='Your save is too large for the cloud.';return}
+  const ok=await publish(ev);if(!ok){CS.err=UNAVAIL;cloudUI();return}
+  CS.cloud=m;CS.dirty=false;CS.last=Date.now();CS.err='';const c2=cfg();c2.known=loc.order.slice();c2.last=CS.last;jset(CFG_K,c2);
+  const d=diffAcc(loc,m);CS.incoming=d.any&&(d.add.length||d.upd.length)&&mode!=='game'?{m,d}:null;cloudUI()}
+ catch(e){CS.err=UNAVAIL;console.warn('Inkfold cloud',e&&e.message)}finally{CS.busy=false}}
+{const _sv=save;save=function(){const r=_sv.apply(this,arguments);if(mode==='game')CS.dirty=true;return r}}
+setInterval(()=>{if(CS.dirty&&cfg().on)sync(false)},60000);
+addEventListener('visibilitychange',()=>{if(document.hidden&&CS.dirty&&cfg().on)sync(true)});
+
+// ---- cloud window (title screen, hero list, creation, help) ----
+const st=document.createElement('style');st.textContent=`
+#cloudW{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(480px,94vw);max-height:calc(100% - 24px);overflow:auto;z-index:16;padding:16px 18px}
+#cloudW h2{font-size:24px}#cloudW p{margin:8px 0;line-height:1.4}#cloudW .code{font:900 clamp(18px,5vw,26px) ui-monospace,Menlo,monospace;letter-spacing:1px;text-align:center;padding:10px;background:#fff3d6;border:2px dashed #2b2320;border-radius:8px;user-select:all;-webkit-user-select:all}
+#cloudW input{width:100%;min-height:46px;border:2px solid #2b2320;border-radius:6px;padding:6px 10px;font:800 18px ui-monospace,Menlo,monospace;text-transform:uppercase}
+#cloudW .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}#cloudW .row button{flex:1;min-height:46px;padding:6px 12px;border:2px solid #2b2320;border-radius:7px;background:#fff8e6;font:800 15px Nunito,sans-serif;box-shadow:2px 2px 0 #2b2320}
+#cloudW .row button.pri{background:#f2c14e}#cloudW .warn{color:#8a3a20;font-weight:800}#cloudW .x{float:right;min-height:40px;min-width:44px}
+.cloudBar{margin:10px 0 4px;padding:8px 10px;border:2px solid #2b2320;border-radius:7px;background:#eef4f8;font:700 13.5px Nunito,sans-serif;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cloudBar b{font-size:14px}.cloudBar button{min-height:36px;padding:2px 10px;border:2px solid #2b2320;border-radius:5px;background:#fff8e6;font:800 13px Nunito,sans-serif}.cloudBar .new{background:#f2c14e}
+#tCloud{min-height:44px;padding:6px 16px;font:800 15px Nunito,sans-serif;background:#eef4f8;border:2.5px solid #2b2320;border-radius:8px;box-shadow:3px 3px 0 #2b2320;cursor:pointer;color:#2b2320}`;document.head.appendChild(st);
+const cw=document.createElement('div');cw.id='cloudW';cw.className='card hide';document.body.appendChild(cw);
+const closeCW=()=>cw.classList.add('hide');
+const ago=t=>{if(!t)return'never';const s=(Date.now()-t)/1000|0;return s<60?'just now':s<3600?(s/60|0)+' min ago':s<86400?(s/3600|0)+' h ago':(s/86400|0)+' days ago'};
+function cwShow(html){cw.innerHTML='<button class="opt x" data-c="x">✕</button>'+html;cw.classList.remove('hide');cw.querySelector('[data-c=x]').onclick=closeCW}
+function cloudHome(){const c=cfg();
+ if(c.on&&c.code)cwShow(`<h2>☁ Cloud save is on</h2><p>Your heroes upload about once a minute while you play. Last synced: <b>${ago(c.last)}</b>.</p>${CS.err?`<p class="warn">${esc(CS.err)}</p>`:''}
+  <p>To play on another phone or computer, choose <b>Load from another device</b> there and type your cloud code.</p>
+  <div class="row"><button data-c="show">Show my cloud code</button><button data-c="sync" class="pri">Sync now</button></div>
+  <div class="row"><button data-c="load">Load from another device</button><button data-c="off">Turn cloud save off</button></div>`);
+ else cwShow(`<h2>☁ Cloud save</h2><p>Keep your heroes safe if this browser is cleared, and play the same heroes on your phone and your PC. Free, no account.</p>
+  <p>You get a <b>cloud code</b>. Anyone with it can load your heroes, so keep it private.</p>
+  <div class="row"><button data-c="on" class="pri">Turn on cloud save</button><button data-c="load">Load from another device</button></div>`);
+ wire()}
+function wire(){cw.querySelectorAll('[data-c]').forEach(b=>{const a=b.dataset.c;if(a==='x')return;b.onclick=()=>act(a,b)})}
+async function act(a,b){const c=cfg();
+ if(a==='show'){cwShow(`<h2>Your cloud code</h2><div class="code">${esc(c.code)}</div><p>Write it down or save it somewhere private. You need it to load your heroes on another device.</p><div class="row"><button data-c="copy">Copy</button><button data-c="home" class="pri">Done</button></div>`);wire();return}
+ if(a==='copy'){try{await navigator.clipboard.writeText(c.code);toast('Cloud code copied','')}catch(e){}return}
+ if(a==='home')return cloudHome();
+ if(a==='off'){c.on=false;jset(CFG_K,c);toast('Cloud save off','Your heroes stay on this device.');return cloudHome()}
+ if(a==='sync'){b.disabled=true;b.textContent='Syncing…';await sync(false);return cloudHome()}
+ if(a==='on'){const code=newCode();b.disabled=true;b.textContent='Connecting…';
+  try{await derive(code);const r=await query([{kinds:[KIND],limit:1,ids:['0'.repeat(64)]}],3000);if(!r.reached)throw 0}catch(e){cwShow(`<h2>☁ Cloud save</h2><p class="warn">${UNAVAIL}</p>`);return}
+  cwShow(`<h2>Your cloud code</h2><div class="code">${esc(code)}</div><p class="warn">Write this down now. It is the only way to load your heroes on another device or after clearing this browser.</p>
+   <div class="row"><button data-c="copy2">Copy</button><button data-c="saved" class="pri">I've saved it, turn on</button></div>`);
+  cw.querySelector('[data-c=copy2]').onclick=async()=>{try{await navigator.clipboard.writeText(code);toast('Cloud code copied','')}catch(e){}};
+  cw.querySelector('[data-c=saved]').onclick=async e=>{const t=e.currentTarget;t.disabled=true;t.textContent='Uploading…';jset(CFG_K,{on:true,code,known:chIndex().order.slice(),last:0});CS.cloud=null;await sync(false);
+   if(CS.err){cwShow(`<h2>☁ Cloud save</h2><p class="warn">${esc(CS.err)}</p>`);return}toast('Cloud save on','Your heroes are safe in the cloud.');cloudHome();if(!$('csel').classList.contains('hide'))renderSelect()};return}
+ if(a==='load'){cwShow(`<h2>Load from another device</h2><p>Type the cloud code from your other device.</p><input id="cwIn" placeholder="INK-XXXX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false"><p class="warn" id="cwMsg"></p>
+   <div class="row"><button data-c="home">Back</button><button data-c="find" class="pri">Find my heroes</button></div>`);wire();setTimeout(()=>{const i=$('cwIn');if(i)i.focus()},50);return}
+ if(a==='find'){const code=normCode($('cwIn').value),msg=$('cwMsg');if(!code){msg.textContent='That doesn\'t look like a cloud code (16 letters and numbers after INK).';return}
+  b.disabled=true;b.textContent='Looking…';let cloud;try{cloud=await fetchCloud(await derive(code))}catch(e){msg.textContent=e&&e.message==='offline'?UNAVAIL:'Something went wrong reading the cloud save.';b.disabled=false;b.textContent='Find my heroes';return}
+  if(!cloud){msg.textContent='No cloud save found for that code.';b.disabled=false;b.textContent='Find my heroes';return}
+  const loc=localAcc(),lk=loc.order.length?loc.chars[loc.order[0]].me.fac:null,m=mergeAcc(loc,cloud,lk),d=diffAcc(loc,m);
+  return confirmApply(m,d,fmtCode(code),'Loaded from the cloud.')}}
+function confirmApply(m,d,code,done){const li=(t,a)=>a.length?`<li>${t}: <b>${a.map(esc).join(', ')}</b></li>`:'';
+ cwShow(`<h2>${d.any?'Update this device?':'Already up to date'}</h2><ul style="margin:6px 0 6px 20px">${li('New heroes',d.add)}${li('Newer progress for',d.upd)}${li('Deleted on another device',d.rem)}${m.skipped&&m.skipped.length?li('Skipped (other faction or limit)',m.skipped):''}</ul>
+  ${d.upd.length?'<p>Heroes with newer progress in the cloud replace the copies on this device.</p>':''}${code?'<p>This device will also save to this cloud code from now on.</p>':''}
+  <div class="row"><button data-c="home">Cancel</button><button data-c="apply" class="pri">${d.any?'Update':'OK'}</button></div>`);wire();
+ cw.querySelector('[data-c=apply]').onclick=()=>{applyAcc(m);if(code){const c=cfg();jset(CFG_K,Object.assign(c,{on:true,code,last:Date.now(),known:m.order.slice()}))}CS.cloud=m;CS.incoming=null;closeCW();toast('Cloud save',done);
+  if(mode!=='game'){if(!$('csel').classList.contains('hide')||!$('create').classList.contains('hide'))showSelect()}}}
+window.INK_CLOUD={open:cloudHome};
+// title screen button
+{const acts=document.querySelector('#title .acts');if(acts){const b=document.createElement('button');b.id='tCloud';b.textContent='☁ Cloud save';b.onclick=()=>cloudHome();const e=$('tEnter');e&&e.after?e.after(b):acts.appendChild(b)}}
+// hero list: a status bar under the heroes
+function cloudUI(){if(typeof csel==='undefined'||csel.classList.contains('hide'))return;let bar=csel.querySelector('.cloudBar');if(!bar){bar=document.createElement('div');bar.className='cloudBar';csel.appendChild(bar)}
+ const c=cfg();bar.innerHTML=c.on?`<span>☁ <b>Cloud save on</b> · ${CS.err?'<span style="color:#8a3a20">can\'t reach the cloud</span>':'synced '+ago(c.last)}</span>${CS.incoming?'<button class="new" data-b="in">Newer heroes in the cloud</button>':''}<button data-b="m">Cloud…</button>`
+  :`<span>☁ Cloud save is off. Keep your heroes safe and play on phone and PC.</span><button data-b="m">Set up</button>`;
+ bar.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{if(b.dataset.b==='in'&&CS.incoming)confirmApply(CS.incoming.m,CS.incoming.d,null,'Heroes updated from the cloud.');else cloudHome()})}
+{const _rs=renderSelect;renderSelect=function(){const r=_rs.apply(this,arguments);cloudUI();const c=cfg();if(c.on&&!CS.busy&&Date.now()-(CS.last||0)>20000)sync(false);return r}}
+// creation screen (a new device with no heroes yet): offer to load
+{const _rc=renderCreate;renderCreate=function(){const r=_rc.apply(this,arguments);try{if(!chList().length&&!$('ccCloud')){const b=document.createElement('button');b.id='ccCloud';b.className='opt';b.style.cssText='margin:0 0 6px;min-height:36px;padding:2px 12px';b.textContent='☁ Load heroes from another device';b.onclick=()=>{cloudHome();act('load')};$('create').insertBefore(b,$('create').firstChild)}}catch(e){}return r}}
+{const hb=document.querySelector('#help tbody');if(hb){const tr=document.createElement('tr');tr.innerHTML='<td>Cloud</td><td>Cloud save keeps your heroes safe and moves them between phone and PC (free, no account). <button class="opt" id="hCloud" style="min-height:36px;padding:2px 10px">Cloud save…</button></td>';hb.appendChild(tr);tr.querySelector('#hCloud').onclick=()=>cloudHome()}}
+
+// =================== AUCTION HOUSE ===================
+function ahKey(){let h=localStorage.getItem(AHSK_K);if(!h||h.length!==64){h=hex(crypto.getRandomValues(new Uint8Array(32)));localStorage.setItem(AHSK_K,h)}return unhex(h)}
+let AHPK=null;const ahPk=async()=>AHPK||(AHPK=(await nt()).getPublicKey(ahKey()));
+function ahMine(){const a=jget(AH_K,[]);return Array.isArray(a)?a.filter(e=>e&&e.lid&&e.item):[]}
+const ahSave=a=>{jset(AH_K,a);CS.dirty=true};
+const heroId=()=>chIndex().active;
+const AHDAY=86400,AHMAX=12;
+// item check: the multiplayer sanitizer, plus Legendary (rarity 4) for gear
+function ahItem(it,keep){const id0=itemId;const o=mpItem(it);if(!o)return null;if(o.slot!=='mat'&&o.slot!=='junk')o.rar=clamp(it.rar|0,0,4);if(!keep)itemId=id0;return o}
+const sellable=it=>it&&(SLOTS.includes(it.slot)||it.slot==='mat');
+const AH={tab:'browse',list:[],claims:new Map(),loading:false,err:'',q:'',slot:'',rar:-1,lvmin:'',lvmax:'',sel:null,lastLoad:0};
+function parseListings(evs){const best=new Map();for(const e of evs){const d=(e.tags.find(t=>t[0]==='d')||[])[1]||'';if(!d.startsWith('inkfold-ah:'))continue;const k=e.pubkey+'|'+d,o=best.get(k);if(!o||e.created_at>o.created_at)best.set(k,e)}
+ const out=[];for(const e of best.values()){let c;try{c=JSON.parse(e.content)}catch(_){continue}if(!c||c.v!==1||'inkfold-ah:'+c.lid!==((e.tags.find(t=>t[0]==='d')||[])[1]))continue;
+  const it=ahItem(c.item);const price=Math.floor(+c.price);if(!it||!(price>=1&&price<=999999))continue;out.push({ev:e,lid:String(c.lid).slice(0,40),it,raw:c.item,price,exp:+c.exp||0,seller:mpS(c.seller,14)||'Someone',fac:FACTIONS[c.fac]?c.fac:null,lv:mpN(c.lv,1,60,1)|0,st:c.st==='open'?'open':'closed',pk:e.pubkey})}return out}
+function claimsFor(evs){const m=new Map();for(const e of evs){const l=(e.tags.find(t=>t[0]==='l')||[])[1];if(!l)continue;let c;try{c=JSON.parse(e.content)}catch(_){continue}if(!c||c.lid!==l)continue;(m.get(l)||m.set(l,[]).get(l)).push(e)}
+ for(const a of m.values())a.sort((x,y)=>x.created_at-y.created_at||(x.id<y.id?-1:1));return m}
+async function ahLoad(){if(AH.loading)return;AH.loading=true;AH.err='';ahRender();try{const since=now()-AHDAY-900;
+  const r=await query([{kinds:[KIND],'#t':[TAG_AH],since,limit:500},{kinds:[KIND],'#t':[TAG_AHC],since,limit:1000}],5000);if(!r.reached)throw new Error('offline');
+  AH.list=parseListings(r.evs.filter(e=>e.tags.some(t=>t[0]==='t'&&t[1]===TAG_AH)));AH.claims=claimsFor(r.evs.filter(e=>e.tags.some(t=>t[0]==='t'&&t[1]===TAG_AHC)));AH.lastLoad=Date.now();
+  await ahSettle()}catch(e){AH.err=UNAVAIL}finally{AH.loading=false;ahRender()}}
+// seller side: pay out sold listings, mark expired ones, tell the world they're closed
+async function ahSettle(){const mine=ahMine();if(!mine.length)return;const pk=await ahPk();let ch=false;
+ const open=mine.filter(e=>e.st==='open');if(open.length&&!AH.claims.size&&Date.now()-AH.lastLoad>5000){const r=await query([{kinds:[KIND],'#l':open.map(e=>e.lid)}],4000);if(r.reached){for(const [k,v] of claimsFor(r.evs))AH.claims.set(k,v)}}
+ for(const e of open){const cl=(AH.claims.get(e.lid)||[]).filter(c=>c.pubkey!==pk);
+  if(cl.length){const w=cl[0];let wn='';try{wn=mpS(JSON.parse(w.content).buyer,14)}catch(_){}e.st='sold';e.buyer=wn||'a buyer';e.u=Date.now();ch=true;
+   const pay=jget(PAY_K,{});(pay[e.hero]=pay[e.hero]||{})[e.lid]=e.price;jset(PAY_K,pay);ahClose(e,'sold');}
+  else if(now()>e.exp){e.st='expired';e.u=Date.now();ch=true;ahClose(e,'expired')}}
+ if(ch){ahSave(mine);ahPay()}}
+async function ahClose(e,st){try{const ev=await sign(ahKey(),[['d','inkfold-ah:'+e.lid],['t',TAG_AH]],JSON.stringify({v:1,lid:e.lid,item:e.item,price:e.price,exp:e.exp,seller:e.seller,fac:e.fac,lv:e.lv,st}));await publish(ev)}catch(_){}}
+function ahPay(){if(mode!=='game')return;const id=heroId();const pay=jget(PAY_K,{}),p=pay[id];if(!p)return;let n=0;for(const k in p)n+=+p[k]||0;delete pay[id];jset(PAY_K,pay);
+ if(n>0){P.coins+=n;log('Auction house: your sales paid <b style="color:#a8641a">'+n+' marks</b>.','lg-loot');toast('Auction house','+'+n+' marks from sales');save()}}
+async function ahList(i,price){const it=P.bag[i];if(!sellable(it))return err('That can\'t be sold here');price=Math.floor(price);if(!(price>=1&&price<=999999))return err('Set a price between 1 and 999999 marks');
+ const mine=ahMine();if(mine.filter(e=>e.st==='open').length>=AHMAX)return err('You can have '+AHMAX+' listings at once');
+ const clean=ahItem(it);if(!clean)return err('That can\'t be sold here');P.bag.splice(i,1);renderBag();save();
+ const lid=Date.now().toString(36)+Math.random().toString(36).slice(2,7),e={lid,hero:heroId(),item:it,price,exp:now()+AHDAY,st:'open',seller:ME.name,fac:ME.fac,lv:P.level,u:Date.now()};
+ AH.sel=null;AH.busy=true;ahRender();let ok=0;try{const ev=await sign(ahKey(),[['d','inkfold-ah:'+lid],['t',TAG_AH]],JSON.stringify({v:1,lid,item:clean,price,exp:e.exp,seller:ME.name,fac:ME.fac,lv:P.level,st:'open'}));ok=await publish(ev)}catch(_){}
+ AH.busy=false;if(!ok){P.bag.push(it);renderBag();save();err('Could not reach the auction house');AH.err=UNAVAIL;ahRender();return}
+ mine.push(e);ahSave(mine);save();log('Auction house: you list '+inm(it)+' for '+price+' marks.','lg-loot');AH.tab='mine';ahRender()}
+async function ahCancel(lid){const mine=ahMine(),e=mine.find(x=>x.lid===lid);if(!e)return;
+ if(e.st==='open'){const r=await query([{kinds:[KIND],'#l':[lid]}],4000);if(r.reached){const pk=await ahPk(),cl=(claimsFor(r.evs).get(lid)||[]).filter(c=>c.pubkey!==pk);if(cl.length){AH.claims.set(lid,cl);await ahSettle();ahRender();return err('It just sold!')}}
+  e.st='cancelled';e.u=Date.now();ahClose(e,'cancelled')}
+ if(e.st==='cancelled'||e.st==='expired'){if(P.bag.length>=24)return err('Your satchel is full');P.bag.push(e.item);e.st='returned';e.u=Date.now();log('Auction house: '+inm(e.item)+' is back in your satchel.','lg-loot')}
+ ahSave(mine);renderBag();save();ahRender()}
+async function ahBuy(L){if(L.price>P.coins)return err('Not enough marks');if(P.bag.length>=24)return err('Your satchel is full');const pk=await ahPk();if(L.pk===pk)return err('That is your own listing');
+ AH.busy=true;ahRender();try{const ev=await sign(ahKey(),[['d','inkfold-ahc:'+L.lid],['t',TAG_AHC],['l',L.lid],['e',L.ev.id]],JSON.stringify({v:1,lid:L.lid,price:L.price,buyer:ME.name,fac:ME.fac}));
+  const ok=await publish(ev);if(!ok)throw new Error('offline');await new Promise(r=>setTimeout(r,2500));
+  const r=await query([{kinds:[KIND],'#l':[L.lid]}],4000);const cl=(claimsFor(r.evs).get(L.lid)||[]).filter(c=>c.pubkey!==L.pk);if(!cl.some(c=>c.id===ev.id))cl.push(ev),cl.sort((x,y)=>x.created_at-y.created_at||(x.id<y.id?-1:1));
+  AH.claims.set(L.lid,cl);
+  if(cl[0].id===ev.id){if(L.price>P.coins||P.bag.length>=24)throw new Error('changed');const it=ahItem(L.raw,true);P.coins-=L.price;P.bag.push(it);renderBag();save();
+   log('Auction house: you buy '+inm(it)+' from '+esc(L.seller)+' for '+L.price+' marks.','lg-loot');toast('Bought',it.name)}
+  else err('Someone bought it first. You weren\'t charged.')}
+ catch(e){err(e&&e.message==='changed'?'Your marks or satchel changed':'Could not reach the auction house')}finally{AH.busy=false;ahRender()}}
+// ---- panel ----
+const st2=document.createElement('style');st2.textContent=`
+#ah{left:50%;top:50%;transform:translate(-50%,-50%);width:min(720px,96vw);max-height:min(640px,calc(100% - 40px));overflow:auto;padding:12px 16px 16px}
+#ah .th{display:flex;justify-content:space-between;align-items:center;gap:8px;position:sticky;top:-12px;background:var(--card);padding:4px 0 6px;z-index:2}#ah h2{font-size:22px}
+#ah .tabs{display:flex;gap:6px;margin:4px 0 8px}#ah .tabs button{flex:1;min-height:40px;border:2px solid var(--ink);border-radius:6px;background:#fff8e6;font:800 14px Nunito,sans-serif}#ah .tabs button.on{background:#f2c14e;box-shadow:2px 2px 0 var(--ink)}
+#ah .flt{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}#ah .flt input,#ah .flt select{min-height:38px;border:2px solid var(--ink);border-radius:5px;padding:2px 6px;font:700 13px Nunito,sans-serif;background:#fff}#ah .flt input[type=search]{flex:1;min-width:120px}#ah .flt input[type=number]{width:64px}
+.ahr{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-top:1.5px dashed #d9cbb0}.ahr .ic{width:40px;height:40px;border:2px solid var(--ink);border-radius:6px;background:#fff;display:grid;place-items:center;overflow:hidden}.ahr .ic svg{width:32px;height:32px}
+.ahr small{display:block;color:var(--soft);font-weight:700;font-size:12px}.ahr button{min-height:42px;padding:4px 10px;border:2px solid var(--ink);border-radius:5px;background:var(--acc);font:800 13px Nunito,sans-serif;white-space:nowrap}.ahr button:disabled{background:#e8dcc4;color:#7a6f63}
+#ah .note{font-size:12.5px;color:var(--soft);font-weight:700;margin:4px 0}#ah .warn{color:#8a3a20;font-weight:800}#ah .sellp{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px;border:2px solid var(--ink);border-radius:7px;background:#fff3d6;margin:6px 0}
+#ah .sellp input{width:110px;min-height:40px;border:2px solid var(--ink);border-radius:5px;padding:2px 8px;font:800 15px Nunito,sans-serif}#ah .sellp button{min-height:42px;padding:4px 12px;border:2px solid var(--ink);border-radius:5px;background:#f2c14e;font:800 14px Nunito,sans-serif}
+#ah .bagg{display:flex;flex-wrap:wrap;gap:6px}#ah .bagg .bs{width:52px;height:52px;border:2.5px solid var(--ink);border-radius:6px;background:#fff;display:grid;place-items:center;position:relative}#ah .bagg .bs.on{outline:3px solid #f2c14e}#ah .bagg .bs svg{width:38px;height:38px}
+body.touch #ah{position:fixed!important;left:calc(var(--sl,8px))!important;right:calc(var(--sr,8px))!important;top:calc(var(--st,8px))!important;bottom:calc(var(--sb,8px))!important;width:auto!important;max-height:none!important;transform:none!important;z-index:31!important;-webkit-overflow-scrolling:touch}
+body.touch #ah #ahX{min-height:46px;min-width:46px;font-size:18px}`;document.head.appendChild(st2);
+const ahEl=document.createElement('div');ahEl.id='ah';ahEl.className='card panel hide';$('hud').appendChild(ahEl);
+const ahOpen=()=>!ahEl.classList.contains('hide');
+function openAH(){if(mode!=='game')return;for(const id of['trn','dlg','qlog','vend','bag','tal'])$(id)&&$(id).classList.add('hide');ahEl.classList.remove('hide');ahRender();if(Date.now()-AH.lastLoad>15000)ahLoad();else ahSettle().then(ahRender)}
+function closeAH(){ahEl.classList.add('hide');$('tip').classList.add('hide')}
+const toggleAH=()=>ahOpen()?closeAH():openAH();window.INK_AH={open:openAH};
+const slotN=s=>s==='mat'?'Material':s?s[0].toUpperCase()+s.slice(1):'';
+function ahRows(){const t=AH.q.trim().toLowerCase(),lo=+AH.lvmin||0,hi=+AH.lvmax||99,n=now();
+ return AH.list.filter(L=>L.st==='open'&&L.exp>n&&!(AH.claims.get(L.lid)||[]).some(c=>c.pubkey!==L.pk)&&(!t||L.it.name.toLowerCase().includes(t))&&(!AH.slot||L.it.slot===AH.slot)&&(AH.rar<0||(L.it.rar|0)===AH.rar)&&L.it.ilvl>=lo&&L.it.ilvl<=hi)
+  .sort((a,b)=>a.price-b.price||(a.lid<b.lid?-1:1)).slice(0,120)}
+function ahRender(){if(!ahOpen())return;const tab=AH.tab,busy=AH.busy||AH.loading;let body='';
+ if(tab==='browse'){const rows=ahRows();
+  body=`<div class="flt"><input type="search" id="ahQ" placeholder="Search items" value="${esc(AH.q)}"><select id="ahS"><option value="">Any slot</option>${[...SLOTS,'mat'].map(s=>`<option value="${s}" ${AH.slot===s?'selected':''}>${slotN(s)}</option>`).join('')}</select>
+   <select id="ahR"><option value="-1">Any rarity</option>${[0,1,2,3,4].map(r=>`<option value="${r}" ${AH.rar===r?'selected':''}>${r<RAR.length?RAR[r].n:'Legendary'}</option>`).join('')}</select>
+   <input type="number" id="ahLo" placeholder="Lv min" value="${esc(String(AH.lvmin))}" min="1" max="60"><input type="number" id="ahHi" placeholder="Lv max" value="${esc(String(AH.lvmax))}" min="1" max="60"><button class="opt" id="ahRef" style="min-height:38px">${AH.loading?'Loading…':'Refresh'}</button></div>`+
+   (AH.err?`<p class="warn">${esc(AH.err)}</p>`:'')+(rows.length?rows.map(L=>`<div class="ahr" data-l="${esc(L.lid)}"><span class="ic">${itemIcon(L.it)}</span><div>${inm(L.it)}${L.it.qty>1?' ×'+L.it.qty:''}<small>${slotN(L.it.slot)} · item level ${L.it.ilvl}${L.it.pow?' · +'+L.it.pow+' power':''}${L.it.sta?' · +'+L.it.sta+' stamina':''} · by ${esc(L.seller)}${L.fac?' ('+esc(FACTIONS[L.fac].name)+')':''}</small></div>
+    <button data-buy="${esc(L.lid)}" ${busy||L.price>P.coins?'disabled':''}>${L.price} marks</button></div>`).join(''):`<p class="note">${AH.loading?'Loading listings…':'Nothing for sale matches. Check back later or list something yourself.'}</p>`)}
+ else if(tab==='sell'){const items=P.bag.map((it,i)=>({it,i})).filter(o=>sellable(o.it)),s=AH.sel!=null&&P.bag[AH.sel]?P.bag[AH.sel]:null;
+  body=`<p class="note">Pick an item from your satchel and set a buyout price. Listings last 24 hours; unsold items come back to you. Up to ${AHMAX} at once.</p>`+
+   (s?`<div class="sellp">${inm(s)}<span>for</span><input type="number" id="ahP" min="1" max="999999" value="${Math.max(1,sellValue(s)*3)}"><span>marks</span><button id="ahGo" ${busy?'disabled':''}>List it</button></div>`:'')+
+   `<div class="bagg">${items.length?items.map(o=>`<button class="bs${AH.sel===o.i?' on':''}" data-s="${o.i}" style="border-color:${rarCol(o.it.rar|0)}">${itemIcon(o.it)}</button>`).join(''):'<p class="note">Nothing in your satchel can be sold here (gear and materials only).</p>'}</div>`+(AH.err?`<p class="warn">${esc(AH.err)}</p>`:'')}
+ else{const mine=ahMine().filter(e=>e.st!=='returned').sort((a,b)=>(b.u|0)-(a.u|0)).slice(0,30);const lab={open:'For sale',sold:'Sold',expired:'Expired',cancelled:'Cancelled'};
+  body=`<p class="note">Sold items pay their marks to the hero who listed them. Expired and cancelled items wait here for you to collect.</p>`+(mine.length?mine.map(e=>`<div class="ahr"><span class="ic">${itemIcon(e.item)}</span><div>${inm(e.item)}<small>${lab[e.st]||e.st} · ${e.price} marks${e.st==='open'?' · ends in '+Math.max(0,Math.round((e.exp-now())/3600))+' h':''}${e.st==='sold'?' to '+esc(e.buyer||'a buyer'):''}</small></div>
+   ${e.st==='open'?`<button data-can="${esc(e.lid)}" ${busy?'disabled':''}>Cancel</button>`:e.st==='expired'||e.st==='cancelled'?`<button data-can="${esc(e.lid)}">Collect</button>`:'<span></span>'}</div>`).join(''):'<p class="note">You have no listings.</p>')}
+ ahEl.innerHTML=`<div class="th"><h2>⚖ Auction House</h2><button class="opt" id="ahX" style="min-height:40px;padding:2px 12px">${isTouch?'✕':'Close'}</button></div>
+  <div class="note">Trade gear with every player, both factions · you have <b style="color:#a8641a">${P.coins} marks</b> · satchel ${P.bag.length}/24</div>
+  <div class="tabs"><button data-t="browse" class="${tab==='browse'?'on':''}">Browse</button><button data-t="sell" class="${tab==='sell'?'on':''}">Sell</button><button data-t="mine" class="${tab==='mine'?'on':''}">My listings</button></div>${body}`;
+ $('ahX').onclick=closeAH;ahEl.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{AH.tab=b.dataset.t;AH.err='';ahRender();if(AH.tab==='mine')ahSettle().then(ahRender)});
+ const q=$('ahQ');if(q){q.oninput=()=>{AH.q=q.value;const p=q.selectionStart;ahRender();const q2=$('ahQ');q2.focus();try{q2.setSelectionRange(p,p)}catch(_){}};
+  $('ahS').onchange=e=>{AH.slot=e.target.value;ahRender()};$('ahR').onchange=e=>{AH.rar=+e.target.value;ahRender()};$('ahLo').onchange=e=>{AH.lvmin=e.target.value;ahRender()};$('ahHi').onchange=e=>{AH.lvmax=e.target.value;ahRender()};$('ahRef').onclick=()=>ahLoad()}
+ ahEl.querySelectorAll('[data-buy]').forEach(b=>{const L=AH.list.find(x=>x.lid===b.dataset.buy);if(!L)return;const row=b.closest('.ahr');tipOn(row,()=>itemTip(L.it),'');
+  if(AH.sure===L.lid&&Date.now()-AH.sureT<4000)b.textContent='Buy for '+L.price+'?';
+  b.onclick=()=>{if(AH.sure===L.lid&&Date.now()-AH.sureT<4000){AH.sure=null;ahBuy(L);return}AH.sure=L.lid;AH.sureT=Date.now();b.textContent='Buy for '+L.price+'?';setTimeout(()=>{if(AH.sure===L.lid&&Date.now()-AH.sureT>=3900){AH.sure=null;ahRender()}},4000)}});
+ ahEl.querySelectorAll('.bagg .bs').forEach(b=>{const i=+b.dataset.s;tipOn(b,()=>P.bag[i]?itemTip(P.bag[i]):'','');b.onclick=()=>{AH.sel=i;ahRender()}});
+ const go=$('ahGo');if(go)go.onclick=()=>ahList(AH.sel,+$('ahP').value);
+ ahEl.querySelectorAll('[data-can]').forEach(b=>b.onclick=()=>ahCancel(b.dataset.can))}
+// menu button (also a tile in the phone ☰ drawer), key Y, an auctioneer in each faction camp
+if($('menu')){const b=document.createElement('button');b.id='mAH';b.title='Auction House (Y)';b.setAttribute('aria-label','Auction House');b.textContent='⚖';b.onclick=()=>toggleAH();const m=$('mMap');if(m)$('menu').insertBefore(b,m);else $('menu').appendChild(b)}
+addEventListener('keydown',e=>{if(e.code==='KeyY'&&mode==='game'&&!/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||''))toggleAH();if(e.code==='Escape'&&ahOpen())closeAH()});
+{const hb=document.querySelector('#help tbody');if(hb){const tr=document.createElement('tr');tr.innerHTML='<td>Auction</td><td>Y or ⚖ opens the Auction House (or talk to an auctioneer in camp). Buy and sell gear and materials with every player. Listings last 24 hours. The first buyer wins; the seller is paid when their game next connects.</td>';hb.appendChild(tr)}}
+const AUC=[];
+{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');x.fillStyle='#2b2320';x.beginPath();x.arc(64,64,60,0,7);x.fill();x.fillStyle='#f2c14e';x.beginPath();x.arc(64,64,52,0,7);x.fill();
+ x.strokeStyle='#2b2320';x.lineWidth=6;x.lineCap='round';x.beginPath();x.moveTo(64,30);x.lineTo(64,96);x.moveTo(40,96);x.lineTo(88,96);x.moveTo(34,44);x.lineTo(94,44);x.stroke();
+ x.fillStyle='#fff8e6';for(const sx of [34,94]){x.beginPath();x.moveTo(sx-16,66);x.lineTo(sx+16,66);x.arc(sx,66,16,0,Math.PI);x.fill();x.stroke();x.beginPath();x.moveTo(sx,44);x.lineTo(sx-14,66);x.moveTo(sx,44);x.lineTo(sx+14,66);x.stroke()}
+ const mat=new T.SpriteMaterial({map:new T.CanvasTexture(c),depthTest:false,fog:false});
+ const NM={accord:['Auctioneer Quilla Ledgerly','waxborn','foldmage'],ember:['Auctioneer Brass Kettlecoin','emberkin','totem']};
+ for(const k in FACTIONS){try{const cp=FACTIONS[k].camp,toC=Math.atan2(-cp.x,-cp.z),s=freeSpot(cp.x,cp.z,toC-1.9,9),d=NM[k]||NM.accord;
+  const u=spawnUnit({npc:1,auctioneer:1,faction:k,name:d[0],level:50,elite:1,rig:buildHero(d[1],d[2],1,{},k),x:s.x,z:s.z,face:Math.atan2(cp.x-s.x,cp.z-s.z),stationary:1,human:1,aggro:9,reach:2.4,speed:7,hpFixed:3000,dmgFixed:45});
+  const mk=new T.Sprite(mat);mk.scale.set(1.4,1.4,1);mk.position.y=3.9;u.obj.add(mk);u.amark=mk;u.homeFace=Math.atan2(cp.x-s.x,cp.z-s.z);AUC.push(u)}catch(e){console.warn('auctioneer',e)}}}
+const myAuc=()=>{let b=null,bd=1e9;for(const u of AUC){if(u.dead||isHostile(u))continue;const d=dist(P,u);if(d<bd){bd=d;b=u}}return b&&{u:b,d:bd}};
+{const _tn=trainerNear;trainerNear=function(){const a=myAuc();if(a&&a.d<=5){const v=typeof myVendor==='function'?myVendor():null,tr=TRAINERS[ME.fac],gv=GIVERS[ME.fac];
+  const closer=o=>!o||o.dead||dist(P,o)>a.d;if(closer(tr)&&closer(gv)&&(!v||v.d>a.d)){openAH();return true}}return _tn()}}
+{const _pk=pick;pick=function(cx,cy,act){if(mode==='game'&&AUC.length){_m.set(cx/innerWidth*2-1,-(cy/innerHeight)*2+1);ray.setFromCamera(_m,camera);
+  const h=ray.intersectObjects(AUC.filter(u=>!u.dead).map(u=>u.rig.hit),false);
+  if(h.length){const all=ray.intersectObjects(units.filter(u=>!u.dead).map(u=>u.rig.hit),false);const u=h[0].object.userData.unit;
+   if(u&&!isHostile(u)&&all.length&&all[0].object===h[0].object){setTarget(u);if(act||dist(P,u)<6)openAH();else err('Walk closer to trade');return}}}
+ return _pk(cx,cy,act)}}
+{const _uh=updateHud;updateHud=function(dt){_uh(dt);const bob=Math.sin(performance.now()*.004+2)*.15;for(const u of AUC){u.amark.visible=!u.dead&&!isHostile(u)&&mode==='game';u.amark.position.y=3.9+bob}
+ if(ahOpen()&&(mode!=='game'||P.dead))closeAH()}}
+// seller payouts: when a hero enters the world, and every 2 minutes while there are open listings
+{const _ew=enterWorld;enterWorld=function(sv){const r=_ew.apply(this,arguments);if(mode==='game'){setTimeout(()=>{ahPay();if(ahMine().some(e=>e.st==='open'))ahLoad().catch(()=>{})},4000)}return r}}
+setInterval(()=>{if(mode==='game'&&ahMine().some(e=>e.st==='open'&&e.hero))ahLoad().catch(()=>{})},120000);
+{const _sc=showCreate;showCreate=function(s){closeAH();for(const u of AUC)u.amark.visible=false;return _sc(s)}}
+}
+
+/* =================== v14 (Michael): sound effects and music, all made live with Web Audio (no audio files) =================== */
+// Starts on the first click or key press (browsers block sound before that), goes quiet while the page is hidden.
+// Settings: Master / Music / Effects volume and Mute, saved in localStorage 'inkfold.audio'; the 🔊 button (also in the phone ☰ menu) opens them.
+{const AS=(()=>{const d={master:.8,music:.55,sfx:.8,mute:false};try{const o=JSON.parse(localStorage.getItem('inkfold.audio')||'{}');for(const k in d)if(typeof o[k]===typeof d[k])d[k]=o[k]}catch(e){}return d})();
+ const saveAS=()=>{try{localStorage.setItem('inkfold.audio',JSON.stringify(AS))}catch(e){}};
+ let ac=null,master,musicG,sfxG,verb,verbIn,NB=null;const A={calls:{},theme:null,ctx:()=>ac,started:false};window.INK_AUDIO=A;
+ const cnt=k=>{A.calls[k]=(A.calls[k]||0)+1};
+ const applyVol=()=>{if(!ac)return;const t=ac.currentTime;master.gain.setTargetAtTime(AS.mute?0:AS.master,t,.05);musicG.gain.setTargetAtTime(AS.music*.55,t,.1);sfxG.gain.setTargetAtTime(AS.sfx,t,.05)};
+ function start(){if(ac){if(ac.state==='suspended'&&!document.hidden)ac.resume();return}
+  const C=window.AudioContext||window.webkitAudioContext;if(!C)return;try{ac=new C()}catch(e){return}
+  const comp=ac.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=4;comp.connect(ac.destination);
+  master=ac.createGain();master.connect(comp);musicG=ac.createGain();musicG.connect(master);sfxG=ac.createGain();sfxG.connect(master);
+  // small generated reverb for music, bells and the dungeon gong
+  verb=ac.createConvolver();{const n=Math.round(ac.sampleRate*2.4),b=ac.createBuffer(2,n,ac.sampleRate);for(let c=0;c<2;c++){const d=b.getChannelData(c);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,2.6)}verb.buffer=b}
+  verbIn=ac.createGain();verbIn.gain.value=.5;verbIn.connect(verb);verb.connect(master);
+  NB=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);{const d=NB.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+  applyVol();A.started=true;musicStart()}
+ addEventListener('pointerdown',start,true);addEventListener('keydown',start,true);
+ document.addEventListener('visibilitychange',()=>{if(!ac)return;if(document.hidden)ac.suspend();else ac.resume()});
+ // ---- sound building blocks ----
+ let voices=0;const VMAX=22,last={};
+ const ok=(k,gap)=>{if(!ac||ac.state!=='running'||AS.mute)return false;const n=ac.currentTime;if(gap&&last[k]&&n-last[k]<gap)return false;last[k]=n;if(voices>VMAX)return false;cnt(k);return true};
+ function out(pan,vol,wet){let n=sfxG;const g=ac.createGain();g.gain.value=vol==null?1:vol;
+  if(pan){const p=ac.createStereoPanner();p.pan.value=clamp(pan,-1,1);g.connect(p);p.connect(sfxG)}else g.connect(sfxG);
+  if(wet){const w=ac.createGain();w.gain.value=wet;g.connect(w);w.connect(verbIn)}return g}
+ function tone(dst,f,o){o=o||{};const t=ac.currentTime+(o.at||0),d=o.d||.15,os=ac.createOscillator(),g=ac.createGain();os.type=o.type||'sine';os.frequency.setValueAtTime(f,t);if(o.to)os.frequency.exponentialRampToValueAtTime(Math.max(20,o.to),t+d);if(o.det)os.detune.value=o.det;
+  const v=o.v==null?.3:o.v,a=o.a||.005;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.exponentialRampToValueAtTime(.0008,t+d);
+  let n=os;if(o.lp){const f2=ac.createBiquadFilter();f2.type='lowpass';f2.frequency.value=o.lp;os.connect(f2);n=f2}n.connect(g);g.connect(dst);voices++;os.onended=()=>{voices--;g.disconnect()};os.start(t);os.stop(t+d+.05)}
+ function noise(dst,o){o=o||{};const t=ac.currentTime+(o.at||0),d=o.d||.1,s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=NB;s.loop=true;f.type=o.ft||'bandpass';f.frequency.setValueAtTime(o.f||1000,t);if(o.to)f.frequency.exponentialRampToValueAtTime(o.to,t+d);f.Q.value=o.q||1;
+  const v=o.v==null?.3:o.v;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+(o.a||.004));g.gain.exponentialRampToValueAtTime(.0008,t+d);s.connect(f);f.connect(g);g.connect(dst);voices++;s.onended=()=>{voices--;g.disconnect()};s.start(t,Math.random()*.5);s.stop(t+d+.05)}
+ // where a sound sits relative to the camera: left/right pan and quieter with distance
+ const place=(x,z)=>{const dx=x-P.x,dz=z-P.z,d=Math.hypot(dx,dz);const rx=Math.cos(yaw),rz=-Math.sin(yaw);return{pan:d<.5?0:clamp((dx*rx+dz*rz)/d,-1,1)*.75,vol:clamp(1-d/42,0,1)}};
+ const S={
+  hit(o){if(!ok('hit',.035))return;const x=out(o&&o.pan,o&&o.vol);noise(x,{f:900,q:.8,d:.08,v:.32});tone(x,130,{to:60,d:.11,v:.35})},
+  crit(o){if(!ok('crit',.04))return;const x=out(o&&o.pan,o&&o.vol);noise(x,{f:1400,q:.7,d:.12,v:.4});tone(x,150,{to:55,d:.16,v:.45});tone(x,1500,{type:'square',d:.06,v:.07,lp:3000})},
+  magic(o){if(!ok('magic',.04))return;const x=out(o&&o.pan,o&&o.vol,.15);tone(x,700,{to:330,type:'triangle',d:.16,v:.18});noise(x,{ft:'highpass',f:3200,d:.07,v:.12})},
+  cast(){if(!ok('cast',.06))return;const x=out(0,.8,.3);tone(x,660,{to:990,d:.22,v:.1});tone(x,990,{to:1480,d:.26,v:.06,at:.03})},
+  swing(){if(!ok('swing',.06))return;const x=out(0,.7);noise(x,{f:500,to:1800,q:1.6,d:.15,v:.18,a:.02})},
+  arrow(){if(!ok('arrow',.06))return;const x=out(0,.8);tone(x,240,{type:'triangle',d:.09,v:.2});noise(x,{f:2400,to:700,q:2,d:.2,v:.14,a:.01})},
+  heal(){if(!ok('heal',.25))return;const x=out(0,.7,.35);[523,659,784].forEach((f,i)=>tone(x,f,{at:i*.07,d:.35,v:.08}))},
+  err(){if(!ok('err',.3))return;const x=out(0,.5);tone(x,220,{type:'square',d:.07,v:.05,lp:1200});tone(x,185,{type:'square',d:.09,v:.05,lp:1200,at:.07})},
+  hurt(){if(!ok('hurt',.12))return;const x=out(0,.9);tone(x,150,{to:70,d:.16,v:.35});noise(x,{ft:'lowpass',f:600,d:.1,v:.2})},
+  death(o){if(!ok('death',.05))return;const x=out(o&&o.pan,o&&o.vol);for(let i=0;i<5;i++)noise(x,{f:1500+Math.random()*2200,q:3,d:.05,v:.18,at:i*.06});tone(x,220,{to:70,d:.4,v:.2,type:'triangle'})},
+  loot(){if(!ok('loot',.05))return;const x=out(0,.8);noise(x,{ft:'highpass',f:2500,d:.12,v:.15});tone(x,880,{d:.06,v:.06,at:.05})},
+  coins(){if(!ok('coins',.08))return;const x=out(0,.7,.15);for(let i=0;i<4;i++)tone(x,2000+Math.random()*1200,{type:i%2?'square':'sine',d:.12,v:i%2?.03:.08,lp:6000,at:i*.05})},
+  level(){if(!ok('level'))return;const x=out(0,1,.4);[523,659,784,1046].forEach((f,i)=>tone(x,f,{type:'triangle',at:i*.11,d:.25,v:.16}));[523,659,784,1046].forEach(f=>tone(x,f,{at:.44,d:1.3,v:.07,a:.05}));for(let i=0;i<6;i++)tone(x,2000+i*240,{at:.5+i*.05,d:.12,v:.03})},
+  qaccept(){if(!ok('qaccept',.3))return;const x=out(0,.8,.3);tone(x,659,{d:.3,v:.1});tone(x,880,{at:.1,d:.45,v:.1})},
+  qdone(){if(!ok('qdone',.5))return;const x=out(0,.9,.4);[523,659,784,1046,1318].forEach((f,i)=>tone(x,f,{at:i*.08,d:.6,v:.09}))},
+  click(){if(!ok('click',.04))return;tone(out(0,.4),1300,{d:.03,v:.05})},
+  page(open){if(!ok('page',.06))return;const x=out(0,.6);noise(x,{f:open?2600:1800,to:open?4200:1200,q:.9,d:.13,v:.12,a:.02})},
+  step(kind){if(!ok('step'))return;const x=out(0,.45);
+   if(kind==='water')noise(x,{f:900,to:500,q:1.2,d:.16,v:.18});else if(kind==='snow')noise(x,{f:1300,q:2,d:.08,v:.16});
+   else if(kind==='sand')noise(x,{ft:'highpass',f:1800,d:.07,v:.12});else if(kind==='stone'){tone(x,95,{d:.05,v:.14});noise(x,{f:3000,q:2,d:.025,v:.05})}
+   else noise(x,{f:450+Math.random()*250,q:1.1,d:.07,v:.15})},
+  jump(){if(!ok('jump',.1))return;noise(out(0,.5),{f:600,to:1400,q:1.2,d:.12,v:.12,a:.02})},
+  land(){if(!ok('land',.1))return;const x=out(0,.6);tone(x,85,{to:55,d:.1,v:.25});noise(x,{ft:'lowpass',f:500,d:.06,v:.12})},
+  potion(){if(!ok('potion',.2))return;const x=out(0,.7);for(let i=0;i<3;i++)tone(x,280+i*60,{to:520+i*60,d:.08,v:.12,at:i*.11})},
+  stealth(on){if(!ok('stealth',.2))return;const x=out(0,.7,.3);noise(x,{f:on?2400:500,to:on?400:2400,q:1.5,d:.4,v:.12,a:.05});tone(x,on?440:220,{to:on?220:440,d:.4,v:.07})},
+  gong(){if(!ok('gong',1))return;const x=out(0,.9,.8);tone(x,98,{d:2.8,v:.25,a:.01});tone(x,98*2.76,{d:2,v:.08});tone(x,98*5.4,{d:1.2,v:.04})},
+  dodge(o){if(!ok('dodge',.08))return;noise(out(o&&o.pan,o&&o.vol),{f:700,to:2200,q:1.4,d:.14,v:.16,a:.02})},
+  parry(o){if(!ok('parry',.08))return;const x=out(o&&o.pan,o&&o.vol,.2);tone(x,1800,{type:'square',d:.08,v:.05,lp:5000});tone(x,2650,{d:.25,v:.06})}};
+ A.S=S;
+ // ---- hooks into the game ----
+ const isPx=u=>u&&u.x!=null&&!u.fake;
+ const _hE=hitEnemy;hitEnemy=function(u,amt,opts){A._hk=opts||{};try{return _hE.apply(this,arguments)}finally{A._hk=null}};
+ const _ft=floatText;floatText=function(who,txt,cls){const r=_ft.apply(this,arguments);try{if(ac){const pl=who&&who!==P&&isPx(who)?place(who.x,who.z):null;
+   if(cls==='c')S.crit(pl);else if(cls==='d'){const h=A._hk;if(!h||!h.dot){if(h&&(h.melee||h.auto&&CLASSES[ME.cls].auto.range<6))S.hit(pl);else S.magic(pl)}}
+   else if(cls==='x'&&(txt==='Dodge'))S.dodge(pl);else if(cls==='x'&&txt==='Parry')S.parry(pl)}}catch(e){}return r};
+ const _hp=hurtPlayer;hurtPlayer=function(amt,src){const h0=P.hp;const r=_hp.apply(this,arguments);if(P.hp<h0)S.hurt();return r};
+ const _ku=killUnit;killUnit=function(u){const was=u&&u.dead;const r=_ku.apply(this,arguments);if(ac&&u&&!was&&!u.fake&&u.dead&&u.x!=null)S.death(place(u.x,u.z));return r};
+ const _gx=gainXp;gainXp=function(n){const l0=P.level;const r=_gx.apply(this,arguments);if(P.level>l0)S.level();return r};
+ const _tl=takeLoot;takeLoot=function(u,k){const L=u&&u.loot,had=L&&(k==='c'?L.coins:L.items[k]);const r=_tl.apply(this,arguments);if(had&&r!==false){k==='c'?S.coins():S.loot()}return r};
+ const _hl=healP;healP=function(){const h0=P.hp;const r=_hl.apply(this,arguments);if(P.hp>h0+1)S.heal();return r};
+ const _er=err;err=function(m){S.err();return _er.apply(this,arguments)};
+ const _lg=log;log=function(h,cls){try{if(cls==='lg-q'&&typeof h==='string'){if(/^(Secret quest accepted|Quest accepted)/.test(h))S.qaccept();else if(/^Quest complete:/.test(h))S.qdone()}}catch(e){}return _lg.apply(this,arguments)};
+ const _fi=fire;fire=function(i,a,t){const r=_fi.apply(this,arguments);try{const C=CLASSES[ME.cls];if(C.auto&&C.auto.proj==='arrow'||ME.cls==='windcaller')S.arrow();else if(a&&a.cast||C.prim==='Wit')S.cast();else S.swing()}catch(e){}return r};
+ const _jp=jump;jump=function(){const g=P.grounded;const r=_jp.apply(this,arguments);if(g&&!P.grounded)S.jump();return r};
+ const _dp=drinkPot;drinkPot=function(k){const n=P.bag.reduce((s,x)=>s+(x&&x.slot==='pot'?x.n|0:0),0);const r=_dp.apply(this,arguments);const n2=P.bag.reduce((s,x)=>s+(x&&x.slot==='pot'?x.n|0:0),0);if(n2<n)S.potion();return r};
+ // UI: soft click on buttons, paper rustle when a panel opens or closes
+ addEventListener('pointerdown',e=>{if(!ac)return;const b=e.target.closest&&e.target.closest('button');if(b&&!b.closest('#bar'))S.click()},true);
+ {const seen=new WeakMap();new MutationObserver(ms=>{if(!ac||mode!=='game')return;for(const m of ms){const el=m.target;if(!el.classList||!el.classList.contains('panel'))continue;const vis=!el.classList.contains('hide');if(seen.get(el)!==vis){seen.set(el,vis);S.page(vis)}}}).observe($('hud'),{subtree:true,attributes:true,attributeFilter:['class']})}
+ // per frame: footsteps on the walk/run cycle, landing, stealth, entering a dungeon
+ let stepN=null,air=0,wasSt=false,wasInst=null;
+ const ground=()=>{if(P.inst)return'stone';if(typeof inWater==='function'&&inWater(P.x,P.z))return'water';const Z=zoneAt(P.x,P.z),b=Z&&(Z.bio||Z.id)||'vale';
+  return /tundra|storm|feather/.test(b)?'snow':/downs|canyon|barren|bone|gild|coast|kiln|cinder|ash/.test(b)?'sand':/crystal|hollow/.test(b)?'stone':'grass'};
+ const _uh=updateHud;updateHud=function(dt){_uh(dt);if(!ac||mode!=='game')return;
+  const sp=Math.hypot(P.vx||0,P.vz||0);const n=Math.floor(Math.abs(P.anim||0)/Math.PI);
+  if(stepN==null)stepN=n;if(n!==stepN){stepN=n;if(P.grounded&&!P.dead&&!P.dash&&sp>1.2)S.step(ground())}
+  if(!P.grounded)air+=dt;else{if(air>.28&&!P.dead)S.land();air=0}
+  if(!!P.stealth!==wasSt){wasSt=!!P.stealth;S.stealth(wasSt)}
+  if(P.inst!==wasInst){if(P.inst&&!wasInst)S.gong();wasInst=P.inst}};
+ // ---- music: gentle generative themes per kind of place, quieter at night, a drum layer in combat ----
+ const TH={
+  vale:{root:262,sc:[0,2,4,7,9],bpm:72,lead:'pluck',pad:.5,mel:.42},
+  woods:{root:294,sc:[0,2,3,5,7,9,10],bpm:66,lead:'flute',pad:.5,mel:.36},
+  downs:{root:196,sc:[0,2,4,5,7,9,11],bpm:80,lead:'pluck',pad:.45,mel:.42},
+  fens:{root:220,sc:[0,1,3,5,7,8],bpm:54,lead:'flute',pad:.7,mel:.2,lp:500},
+  thorn:{root:330,sc:[0,1,3,5,7,8,10],bpm:70,lead:'pluck',pad:.5,mel:.3},
+  warm:{root:147,sc:[0,3,5,7,10],bpm:84,lead:'pluck',pad:.4,mel:.3,drums:1},
+  tundra:{root:330,sc:[0,2,4,7,9],bpm:60,lead:'bell',pad:.55,mel:.26},
+  jungle:{root:175,sc:[0,2,4,6,7,9,11],bpm:96,lead:'marimba',pad:.35,mel:.5,drums:.6},
+  crystal:{root:392,sc:[0,2,4,6,7,9,11],bpm:64,lead:'bell',pad:.5,mel:.3},
+  coast:{root:247,sc:[0,2,4,7,9],bpm:76,lead:'pluck',pad:.5,mel:.38},
+  blight:{root:110,sc:[0,1,3,6,8],bpm:50,lead:'bell',pad:.8,mel:.14,lp:450},
+  dungeon:{root:110,sc:[0,2,3,7,8],bpm:48,lead:'bell',pad:.75,mel:.12,lp:420},
+  title:{root:262,sc:[0,2,4,7,9],bpm:68,lead:'bell',pad:.5,mel:.3}};
+ const BIO={vale:'vale',woods:'woods',downs:'downs',fens:'fens',thorn:'thorn',ash:'warm',cinder:'warm',canyon:'warm',barren:'warm',bone:'warm',gild:'warm',hollow:'thorn',
+  tundra:'tundra',storm:'tundra',jungle:'jungle',crystal:'crystal',coast:'coast',blight:'blight',
+  quillshire:'vale',shellmoss:'fens',featherfold:'tundra',wickmere:'woods',kindlewood:'warm',kilnrock:'warm',hushveil:'blight',reedwhisper:'coast'};
+ const themeNow=()=>{if(mode!=='game')return'title';if(P.inst)return'dungeon';const Z=zoneAt(P.x,P.z);if(!Z)return'vale';return BIO[Z.bio]||BIO[Z.id]||'vale'};
+ A.themeNow=themeNow;
+ let bus=null,cbus=null,nextT=0,step=0,chord=[0,2,4],melI=2,timer=null;
+ const fq=(th,deg,oct)=>{const n=th.sc.length,o=Math.floor(deg/n),i=((deg%n)+n)%n;return th.root*Math.pow(2,(th.sc[i]+12*(o+(oct||0)))/12)};
+ function setTheme(k){if(A.theme===k&&bus)return;A.theme=k;cnt('theme:'+k);const t=ac.currentTime;
+  if(bus){const old=bus;old.gain.setTargetAtTime(0,t,1.2);setTimeout(()=>{try{old.disconnect()}catch(e){}},6000)}
+  bus=ac.createGain();bus.gain.value=0;bus.gain.setTargetAtTime(1,t,1.5);const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=(TH[k].lp||2600);bus.lp=lp;bus.connect(lp);lp.connect(musicG);const w=ac.createGain();w.gain.value=.55;lp.connect(w);w.connect(verbIn)}
+ function voice(th,f,t,kind,v,d){const os=ac.createOscillator(),g=ac.createGain();g.connect(bus);
+  if(kind==='pad'){os.type='sawtooth';const f2=ac.createBiquadFilter();f2.type='lowpass';f2.frequency.value=700;os.connect(f2);f2.connect(g);os.detune.value=(Math.random()-.5)*14;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+d*.35);g.gain.setValueAtTime(v,t+d*.6);g.gain.linearRampToValueAtTime(0,t+d)}
+  else{os.type=kind==='flute'?'sine':kind==='marimba'?'sine':kind==='bell'?'sine':'triangle';os.connect(g);const dec=kind==='bell'?2.2:kind==='flute'?d:kind==='marimba'?.35:.7;
+   if(kind==='flute'){g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.08);g.gain.linearRampToValueAtTime(0,t+d);const lfo=ac.createOscillator(),lg=ac.createGain();lfo.frequency.value=5;lg.gain.value=f*.006;lfo.connect(lg);lg.connect(os.frequency);lfo.start(t);lfo.stop(t+d+.1)}
+   else{g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.006);g.gain.exponentialRampToValueAtTime(.0005,t+dec);d=dec}
+   if(kind==='bell'){const o2=ac.createOscillator(),g2=ac.createGain();o2.frequency.value=f*2.76;o2.connect(g2);g2.connect(bus);g2.gain.setValueAtTime(v*.25,t);g2.gain.exponentialRampToValueAtTime(.0005,t+1);o2.start(t);o2.stop(t+1.1)}}
+  os.frequency.value=f;os.start(t);os.stop(t+d+.1);os.onended=()=>g.disconnect()}
+ function drum(dst,t,f,v,d){const os=ac.createOscillator(),g=ac.createGain();os.frequency.setValueAtTime(f,t);os.frequency.exponentialRampToValueAtTime(f*.45,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0005,t+d);os.connect(g);g.connect(dst);os.start(t);os.stop(t+d+.05);os.onended=()=>g.disconnect()}
+ let fightK=0;const fighting=()=>mode==='game'&&!P.dead&&(P.combatT>0||units.some(u=>u.state==='chase'&&!u.dead&&isHostile(u)));
+ function tick(){if(!ac||ac.state!=='running')return;const k=themeNow();setTheme(k);const th=TH[k],night=typeof window.NIGHT_K==='number'?window.NIGHT_K:0;
+  const want=fighting()?1:0;if(want!==fightK){fightK=want;cbus.gain.setTargetAtTime(want*.9,ac.currentTime,.8)}
+  if(bus&&bus.lp)bus.lp.frequency.setTargetAtTime((th.lp||2600)*(1-.45*night),ac.currentTime,2);
+  const spb=60/(th.bpm*(1-.12*night))/2; // eighth notes
+  if(nextT<ac.currentTime)nextT=ac.currentTime+.05;
+  while(nextT<ac.currentTime+.6){const t=nextT,s=step%32;cnt('note');
+   if(s===0){const r=[0,3,4,5,2][Math.random()*5|0];chord=[r,r+2,r+4]}
+   if(s%16===0)chord.forEach((d,i)=>voice(th,fq(th,d,-1),t,'pad',.045*th.pad/(1+i*.25),spb*16+.4));
+   if(s%8===0)voice(th,fq(th,chord[0],-2),t,'pluck',.12,1);
+   if(Math.random()<th.mel*(1-.45*night)&&s%2===0){melI=clamp(melI+[-2,-1,-1,1,1,2,0][Math.random()*7|0],0,th.sc.length*2);voice(th,fq(th,melI,0),t,th.lead,th.lead==='bell'?.07:.09,spb*(th.lead==='flute'?3:2))}
+   if(th.drums&&s%4===0)drum(bus,t,s%8===0?90:140,.18*th.drums,.18);
+   // combat layer (only heard while fighting)
+   if(s%2===0)drum(cbus,t,s%4===0?70:110,.22,.16);if(s%4===2)voice2(t,fq(th,chord[0],-2)*(s%8===2?1:1.5),spb);
+   nextT+=spb;step++}}
+ function voice2(t,f,spb){const os=ac.createOscillator(),g=ac.createGain(),fl=ac.createBiquadFilter();fl.type='lowpass';fl.frequency.value=600;os.type='sawtooth';os.frequency.value=f;os.connect(fl);fl.connect(g);g.connect(cbus);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.06,t+.01);g.gain.exponentialRampToValueAtTime(.0005,t+spb*1.6);os.start(t);os.stop(t+spb*1.7);os.onended=()=>g.disconnect()}
+ function musicStart(){cbus=ac.createGain();cbus.gain.value=0;cbus.connect(musicG);timer=setInterval(tick,120);tick()}
+ A.tick=()=>tick();
+ // ---- settings panel (🔊 button; on phones it is in the ☰ menu) ----
+ const sp=document.createElement('div');sp.id='sndP';sp.className='card panel hide';
+ const row=(k,l)=>`<label class="sr"><span>${l}</span><input type="range" min="0" max="100" step="5" data-k="${k}" value="${Math.round(AS[k]*100)}"><b data-v="${k}">${Math.round(AS[k]*100)}%</b></label>`;
+ sp.innerHTML=`<div class="fr-top" style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Sound</h2><button class="opt" id="sndX" style="min-height:36px;padding:2px 12px">Close</button></div>
+  ${row('master','Master')}${row('music','Music')}${row('sfx','Effects')}<label class="sr"><span>Mute all</span><input type="checkbox" id="sndMute" ${AS.mute?'checked':''}><b></b></label><p class="note" style="margin:6px 0 0">Music changes with the place you are in and the time of day, and drums join in when you fight.</p>`;
+ $('hud').appendChild(sp);
+ const st=document.createElement('style');st.textContent=`#sndP{left:50%;top:50%;transform:translate(-50%,-50%);width:min(380px,92vw)}#sndP .sr{display:grid;grid-template-columns:90px 1fr 46px;gap:10px;align-items:center;padding:8px 0;font-weight:800}
+#sndP input[type=range]{width:100%;accent-color:#e0a526;height:28px}#sndP input[type=checkbox]{width:26px;height:26px;accent-color:#e0a526}#sndP b{font-size:13px;text-align:right}`;document.head.appendChild(st);
+ sp.querySelectorAll('input[type=range]').forEach(r=>r.addEventListener('input',()=>{AS[r.dataset.k]=r.value/100;sp.querySelector(`[data-v="${r.dataset.k}"]`).textContent=r.value+'%';applyVol();saveAS()}));
+ $('sndMute').addEventListener('change',e=>{AS.mute=e.target.checked;applyVol();saveAS();mb.textContent=AS.mute?'🔇':'🔊'});
+ const closeSP=()=>sp.classList.add('hide');$('sndX').addEventListener('click',closeSP);
+ const mb=document.createElement('button');mb.id='mSnd';mb.title='Sound';mb.setAttribute('aria-label','Sound');mb.textContent=AS.mute?'🔇':'🔊';
+ mb.addEventListener('click',()=>{start();if(sp.classList.contains('hide')){for(const el of document.querySelectorAll('#hud .panel:not(.hide)'))if(el!==sp&&el.id!=='mDrawer'&&el.querySelector('[id$="X"]'))el.querySelector('[id$="X"]').click();sp.classList.remove('hide')}else closeSP()});
+ const menu=$('menu');if(menu){const h=$('mHelp');menu.insertBefore(mb,h?h.nextSibling:null)}
+ addEventListener('keydown',e=>{if(e.code==='Escape')closeSP()});
+ {const hb=document.querySelector('#help tbody');if(hb){hb.insertAdjacentHTML('beforeend','<tr><td>Sound</td><td><button class="opt" id="sndOpen" style="min-height:36px;padding:2px 12px">🔊 Sound settings</button></td></tr>');$('sndOpen').addEventListener('click',()=>{const hx=$('helpX');if(hx)hx.click();else $('help').classList.add('hide');mb.click()})}}
+}
+
+/* =================== v14 (Michael): MOUNTS at level 25. Stable masters in both faction camps sell them; Z summons or dismisses. =================== */
+// 1.5 s summon, +60% run speed. Attacking, casting, taking damage, entering a dungeon or raid, dying or taking a Shapefolder form dismounts you.
+const MOUNT_LV=25,MOUNT_COST=800,MOUNT_SPD=1.6,MOUNT_CAST=1.5;
+const MOUNTS={
+ steed:{name:'Folded Steed',desc:'A paper horse creased from a single great sheet. Steady and proud.',col:0xf4ecd8,trim:0x2b2320,acc:0xc0392b,saddle:1.38,legs:4},
+ crane:{name:'Crane Strider',desc:'A tall folded crane that strides on two long legs.',col:0xeee6d2,trim:0x3a3550,acc:0xd0342a,saddle:1.62,legs:2},
+ ram:{name:'Wax Ram',desc:'A stocky ram of warm candle wax, with a wick between its horns.',col:0xe8c27a,trim:0x7a5030,acc:0xf6a23c,saddle:1.22,legs:4},
+ fox:{name:'Ember Fox',desc:'A swift paper fox whose tail smoulders as it runs.',col:0xe0843a,trim:0x3a2a22,acc:0xfbf6e9,saddle:1.18,legs:4}};
+function buildMount(id){const D=MOUNTS[id]||MOUNTS.steed,g=new T.Group(),body=new T.Group();g.add(body);const rig={g,body,legs:[],id,saddle:D.saddle};
+ const leg=(x,y,z,len,th,col)=>{const h=new T.Group();h.position.set(x,y,z);body.add(h);part(cyl(th,th*.8,len,6),col,h,0,-len/2,0);part(box(th*2.1,th*1.2,th*2.6),D.trim,h,0,-len+th*.4,th*.3,false);rig.legs.push(h);return h};
+ if(id==='crane'){
+  const tor=part(ico(.55),D.col,body,0,1.55,0);tor.scale.set(.9,.75,1.35);
+  for(const s of[-1,1]){const w=part(box(.08,.42,1.05),D.col,body,.5*s,1.62,-.05);w.rotation.z=-.5*s;w.rotation.x=.15}
+  const nk=new T.Group();nk.position.set(0,1.75,.55);body.add(nk);part(cyl(.08,.11,1.05,5),D.col,nk,0,.45,.12).rotation.x=.28;rig.neck=nk;
+  const hd=part(ico(.17),D.col,nk,0,1.0,.28);part(cone(.07,.5,4),0xe8b04a,hd,0,0,.32).rotation.x=Math.PI/2;part(box(.12,.06,.16),D.acc,hd,0,.15,0,false);
+  part(cone(.22,.6,4),D.col,body,0,1.55,-.75).rotation.x=-Math.PI/2+.3;
+  leg(-.2,1.25,0,1.25,.06,0xe8b04a);leg(.2,1.25,0,1.25,.06,0xe8b04a);
+  part(box(.5,.08,.55),D.acc,body,0,1.6,-.05,false)}
+ else if(id==='ram'){
+  const tor=part(rsph(.62),D.col,body,0,1.0,0);tor.scale.set(.85,.78,1.25);
+  const hd=new T.Group();hd.position.set(0,1.18,.82);body.add(hd);rig.head=hd;part(rsph(.3),D.col,hd,0,0,.08);part(box(.26,.22,.3),shade(D.col,.85),hd,0,-.06,.3,false);
+  for(const s of[-1,1]){const hn=part(cyl(.09,.05,.55,6),D.trim,hd,.25*s,.12,-.05);hn.rotation.set(.9,0,1.1*s);const hn2=part(cone(.06,.3,5),D.trim,hd,.42*s,-.08,.1);hn2.rotation.set(1.6,0,.4*s)}
+  part(cyl(.025,.025,.22,4),0x2b2320,hd,0,.38,0,false);const fl=part(cone(.06,.16,5),GLOW(0xf6c14e),hd,0,.55,0,false);rig.flame=fl;
+  for(const [x,z] of[[-.3,.42],[.3,.42],[-.3,-.42],[.3,-.42]])leg(x,.78,z,.72,.1,D.col);
+  part(box(.6,.1,.7),D.acc,body,0,1.48,-.02,false);part(cone(.12,.3,5),D.col,body,0,1.05,-.82).rotation.x=-Math.PI/2-.6}
+ else if(id==='fox'){
+  const tor=part(rsph(.5),D.col,body,0,1.0,0);tor.scale.set(.75,.72,1.45);part(box(.42,.18,.9),D.acc,body,0,.8,.05,false);
+  const hd=new T.Group();hd.position.set(0,1.32,.82);body.add(hd);rig.head=hd;part(rsph(.26),D.col,hd,0,0,0);part(cone(.13,.38,4),D.col,hd,0,-.05,.3).rotation.x=Math.PI/2;part(ico(.05),D.trim,hd,0,-.04,.5,false);
+  for(const s of[-1,1])part(cone(.09,.28,4),D.col,hd,.14*s,.25,-.04);
+  const tl=new T.Group();tl.position.set(0,1.1,-.7);body.add(tl);rig.tail=tl;const tp=part(cone(.2,1.0,5),D.col,tl,0,0,-.45);tp.rotation.x=-Math.PI/2-.35;part(cone(.12,.32,5),GLOW(0xf6a23c),tl,0,.18,-.98,false).rotation.x=-Math.PI/2-.35;
+  for(const [x,z] of[[-.2,.5],[.2,.5],[-.2,-.45],[.2,-.45]])leg(x,.85,z,.82,.075,D.trim);
+  part(box(.5,.09,.6),0x5a3a6a,body,0,1.36,-.05,false)}
+ else{ // steed
+  const tor=part(rbox(.62,.62,1.55,.35),D.col,body,0,1.22,0);
+  const nk=new T.Group();nk.position.set(0,1.38,.68);body.add(nk);rig.head=nk;const n=part(box(.3,.85,.36),D.col,nk,0,.35,.12);n.rotation.x=.45;
+  const hd=part(box(.32,.32,.62),D.col,nk,0,.8,.42);hd.rotation.x=.35;for(const s of[-1,1])part(cone(.06,.18,4),D.col,nk,.1*s,1.02,.24);
+  part(box(.06,.62,.2),D.trim,nk,0,.45,-.05,false).rotation.x=.45;
+  const tl=new T.Group();tl.position.set(0,1.38,-.78);body.add(tl);rig.tail=tl;part(cone(.14,.8,4),D.trim,tl,0,-.3,-.12).rotation.x=Math.PI+.4;
+  for(const [x,z] of[[-.2,.55],[.2,.55],[-.2,-.55],[.2,-.55]])leg(x,.95,z,.95,.085,D.col);
+  part(box(.66,.1,.62),D.acc,body,0,1.56,-.04,false);for(const s of[-1,1])part(box(.04,.45,.2),D.acc,body,.33*s,1.36,-.04,false)}
+ g.traverse(o=>{if(o.isMesh)o.castShadow=true});return rig}
+function animMount(rig,dt,mv,phase){const now=performance.now()*.001,L=rig.legs;
+ for(let i=0;i<L.length;i++){const off=L.length===2?(i?Math.PI:0):[0,Math.PI,Math.PI*.6,Math.PI*1.6][i];L[i].rotation.x=Math.sin(phase+off)*.85*mv}
+ rig.body.position.y=Math.abs(Math.sin(phase))*.12*mv;rig.body.rotation.x=Math.sin(phase*2)*.04*mv;
+ if(rig.head)rig.head.rotation.x=Math.sin(phase*2+.6)*.12*mv+Math.sin(now*1.3)*.03*(1-mv);
+ if(rig.neck)rig.neck.rotation.x=Math.sin(phase)*.15*mv;
+ if(rig.tail)rig.tail.rotation.y=Math.sin(now*(mv>.3?9:2))*(.15+.2*mv);
+ if(rig.flame)rig.flame.scale.y=1+Math.sin(now*18)*.2}
+// put a hero rig in the saddle: raise it, legs forward and astride, knees bent
+function seatRider(hr,mr){if(!hr||!mr)return;const bs=hr.body.scale.y||1;hr.g.position.y+=mr.saddle-.98*bs+mr.body.position.y+.02;
+ for(const [lg,kn,s] of[[hr.legL,hr.kneeL,-1],[hr.legR,hr.kneeR,1]]){if(!lg)continue;lg.rotation.x=-1.25;lg.rotation.z=.42*s;lg.rotation.y=0;if(kn)kn.rotation.x=1.45}
+ hr.body.rotation.y=0;hr.body.position.y=0}
+const MNT={rig:null,id:null,cast:null,ph:0};
+P.mounts=[];P.mountSel=null;P.mounted=false;
+function mountOwned(){return Array.isArray(P.mounts)&&P.mounts.length>0}
+function mountBuildFor(id){if(MNT.rig&&MNT.id===id)return MNT.rig;if(MNT.rig)scene.remove(MNT.rig.g);MNT.rig=buildMount(id);MNT.id=id;MNT.rig.g.visible=false;scene.add(MNT.rig.g);return MNT.rig}
+function mountCancelCast(){if(!MNT.cast)return;MNT.cast=null;if(!P.cast)$('cast').classList.add('hide')}
+function dismount(why){mountCancelCast();if(!P.mounted)return;P.mounted=false;if(MNT.rig)MNT.rig.g.visible=false;recalc(true);confetti(P.x,P.z,1.2,14,0xf4ecd8);if(why)log(why,'lg-sys');mountBtnDraw()}
+function mountUp(){const id=P.mountSel||P.mounts[0];if(!MOUNTS[id])return;if(P.stealth&&window.INK_STEALTH)INK_STEALTH.leave('You leave Stealth to ride.');mountBuildFor(id);P.mounted=true;MNT.rig.g.visible=true;recalc(true);confetti(P.x,P.z,1.4,22,0xf2c14e);floatText(P,MOUNTS[id].name,'x');mountBtnDraw()}
+function mountWhyNot(){if(mode!=='game')return 'Not now';if(P.dead)return 'You are dead';if(!mountOwned())return P.level<MOUNT_LV?'Mounts open at level '+MOUNT_LV:'Buy a mount from a stable master first';
+ if(P.inst)return 'You can\'t ride in here';if(P.form)return 'You can\'t ride in a form';if(P.cast)return 'You are busy casting';if(P.combatT>0||units.some(u=>u.state==='chase'&&!u.dead&&isHostile(u)))return 'You can\'t summon a mount in combat';if(isMoving)return 'Stand still to summon your mount';return null}
+function mountToggle(){if(P.mounted){dismount();return}if(MNT.cast){mountCancelCast();return}const w=mountWhyNot();if(w)return err(w);
+ const id=P.mountSel||P.mounts[0];MNT.cast={t:0};$('castN').textContent='Summon '+MOUNTS[id].name;$('castB').style.width='0%';$('cast').classList.remove('hide')}
+window.INK_MOUNT={why:()=>mountWhyNot(),cast:()=>MNT.cast,toggle:()=>mountToggle(),dismount:w=>dismount(w),MOUNTS};
+// ---- hooks
+{const _rc=recalc;recalc=function(keep){const r=_rc(keep);if(P.mounted)P.speed*=MOUNT_SPD;return r};
+ const _up=updatePlayer;updatePlayer=function(dt){const r=_up(dt);
+  if(MNT.cast){if(P.dead||isMoving||P.cast||mode!=='game'){mountCancelCast();if(isMoving)err('Summoning interrupted')}else{MNT.cast.t+=dt;$('castB').style.width=clamp(MNT.cast.t/MOUNT_CAST*100,0,100)+'%';if(MNT.cast.t>=MOUNT_CAST){mountCancelCast();mountUp()}}}
+  if(P.mounted){if(P.dead||P.inst||P.form||P.cast||mode!=='game')dismount(P.inst?'You leave your mount at the door.':null);
+   else{const t=P.target;if(P.autoAtk&&t&&!t.dead&&isHostile(t)&&dist(P,t)<((CLASSES[ME.cls].auto||{}).range||4)+(t.radius||1)+1)dismount()}}
+  if(P.mounted&&MNT.rig){const m=MNT.rig,sp=Math.hypot(P.vx||0,P.vz||0),mv=clamp(sp/(7.2*MOUNT_SPD)*1.4,0,1);MNT.ph+=dt*sp*1.15*(P.back?-1:1);
+   m.g.position.set(P.x,P.y,P.z);m.g.rotation.y=P.face;animMount(m,dt,mv,MNT.ph);seatRider(P.rig,m);
+   if(P.rig){P.rig.armL.rotation.x=-.5;P.rig.armR.rotation.x=-.55;if(P.rig.elbowL){P.rig.elbowL.rotation.x=-.9;P.rig.elbowR.rotation.x=-.9}}}
+  return r};
+ const _ua=useAbility;useAbility=function(i){if(P.mounted&&mode==='game'&&!P.dead)dismount();if(MNT.cast)mountCancelCast();return _ua(i)};
+ const _hp=hurtPlayer;hurtPlayer=function(amt,src){if(amt>0&&(P.mounted||MNT.cast)&&mode==='game'){if(MNT.cast)mountCancelCast();if(P.mounted)dismount('You are knocked from your mount.')}return _hp(amt,src)};
+ const _ms=makeSave;makeSave=function(){const s=_ms();s.mounts={own:(P.mounts||[]).filter(k=>MOUNTS[k]),sel:MOUNTS[P.mountSel]?P.mountSel:null};return s};
+ const _ew=enterWorld;enterWorld=function(sv){const m=sv&&sv.mounts&&typeof sv.mounts==='object'?sv.mounts:null;
+  P.mounts=m&&Array.isArray(m.own)?m.own.filter(k=>MOUNTS[k]).slice(0,8):[];P.mountSel=m&&MOUNTS[m.sel]?m.sel:(P.mounts[0]||null);P.mounted=false;MNT.cast=null;if(MNT.rig)MNT.rig.g.visible=false;
+  const r=_ew(sv);mountBtnDraw();return r};
+ const _rp=respawnPlayer;respawnPlayer=function(){if(P.mounted){P.mounted=false;if(MNT.rig)MNT.rig.g.visible=false}return _rp.apply(this,arguments)};
+ const _gx=gainXp;gainXp=function(n){const l0=P.level;const r=_gx(n);if(l0<MOUNT_LV&&P.level>=MOUNT_LV&&mode==='game'&&!mountOwned()){const c=FACTIONS[ME.fac].campName;setTimeout(()=>toast('You can ride!','Visit the stable master in '+c+' to buy a mount.'),3000);log('You can now ride. The stable master in '+esc(c)+' sells mounts (Z to summon).','lg-q')}mountBtnDraw();return r};
+ addEventListener('keydown',e=>{if(e.code!=='KeyZ'||e.repeat||mode!=='game')return;if(/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||''))return;mountToggle()});
+}
+// ---- the summon button: beside the action bar on a computer, a round button above Jump on a phone
+const MOUNT_SVG='<svg viewBox="0 0 32 32"><path d="M7 25l2-8c0-4 3-8 8-9l3-3 1 3c3 1 5 4 5 7l-2 1-3-2-1 3 2 8h-3l-2-6h-5l-2 6z" fill="#f4ecd8" stroke="#2b2320" stroke-width="2" stroke-linejoin="round"/><circle cx="21" cy="11" r="1.2" fill="#2b2320"/></svg>';
+{const st=document.createElement('style');st.textContent=`
+#mountB{position:fixed;z-index:4;width:52px;height:52px;border:2px solid var(--ink);border-radius:6px;background:var(--card);box-shadow:3px 3px 0 rgba(43,35,32,.28);pointer-events:auto;display:grid;place-items:center;padding:0}
+#mountB svg{width:32px;height:32px}#mountB .k{position:absolute;left:3px;top:1px;font:800 11px Nunito;color:var(--soft)}#mountB.on{background:#f2c14e}
+body.touch #mountB{position:fixed;z-index:4;margin:0;right:calc(var(--sr) + 6px);bottom:calc(var(--sb) + 242px);width:50px;height:50px;border-radius:50%;box-shadow:2px 3px 0 rgba(43,35,32,.3)}
+body.touch #mountB .k{display:none}
+@media (orientation:portrait){body.touch #mountB{right:calc(var(--sr) + 64px);bottom:calc(var(--sb) + 184px)}}
+#stab{left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,94vw);max-height:min(640px,calc(100% - 40px));overflow:auto}
+#stab .th{display:flex;justify-content:space-between;align-items:center;gap:8px}#stab h2{font-size:22px}
+.mrow{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1.5px dashed #d9cbb0}
+.mrow .mi{width:54px;height:54px;border:2px solid var(--ink);border-radius:8px;display:grid;place-items:center;background:#fff3d6}.mrow .mi svg{width:42px;height:42px}
+.mrow b{display:block}.mrow small{display:block;color:var(--soft);font-weight:700;font-size:12.5px}
+.mrow button{min-height:44px;padding:6px 12px;border:2px solid var(--ink);border-radius:5px;background:var(--acc);font-weight:800;font-size:13px;white-space:nowrap}.mrow button:disabled{background:#e8dcc4;color:#7a6f63}
+body.touch #stab{position:fixed;left:calc(var(--sl,6px) + 6px);right:calc(var(--sr,6px) + 6px);top:calc(var(--st,6px) + 6px);bottom:calc(var(--sb,6px) + 6px);width:auto;transform:none;max-height:none;z-index:30;font-size:15px}`;document.head.appendChild(st);
+ const b=document.createElement('button');b.id='mountB';b.title='Summon or dismiss your mount (Z)';b.setAttribute('aria-label','Mount');b.innerHTML=`<span class="k">Z</span>${MOUNT_SVG}`;b.style.display='none';
+ b.addEventListener('click',e=>{e.preventDefault();mountToggle()});$('hud').appendChild(b);
+ window.mountBtnDraw=()=>{const show=mode==='game'&&mountOwned()&&!P.inst;b.style.display=show?'':'none';b.classList.toggle('on',!!P.mounted);
+  if(show&&!document.body.classList.contains('touch')){const pb=$('pbar'),r0=pb&&pb.offsetParent?pb.getBoundingClientRect():$('bar').getBoundingClientRect();if(r0.width){b.style.left=Math.round(r0.right+10)+'px';b.style.top=Math.round(r0.bottom-56)+'px'}}else{b.style.left='';b.style.top=''}};}
+function mountBtnDraw(){window.mountBtnDraw&&window.mountBtnDraw()}
+// ---- mount icons (paper silhouettes) for the stable window
+const MICON={
+ steed:'<svg viewBox="0 0 40 40"><path d="M6 32l2-10c0-5 4-9 10-10l5-6 2 4c4 1 7 5 7 9l-3 1-4-3-1 4 2 11h-4l-2-8h-7l-3 8z" fill="#f4ecd8" stroke="#2b2320" stroke-width="2" stroke-linejoin="round"/><path d="M14 18h12" stroke="#c0392b" stroke-width="3"/></svg>',
+ crane:'<svg viewBox="0 0 40 40"><path d="M8 20l10-4 6-10 3 1-4 10 10 3-8 4-3 3 2 10h-2l-3-9-2 9h-2l1-10z" fill="#eee6d2" stroke="#2b2320" stroke-width="2" stroke-linejoin="round"/><circle cx="25" cy="7" r="1.6" fill="#d0342a"/></svg>',
+ ram:'<svg viewBox="0 0 40 40"><path d="M7 30v-8c0-6 5-10 12-10h6c4 0 7 3 7 7l-2 3h-4v8h-3v-6h-10v6z" fill="#e8c27a" stroke="#2b2320" stroke-width="2" stroke-linejoin="round"/><path d="M28 13c4-4 8 0 5 3" fill="none" stroke="#7a5030" stroke-width="2.6"/><path d="M27 9v-3" stroke="#2b2320" stroke-width="1.6"/><path d="M27 6c-1-2 1-3 0-4" stroke="#f6a23c" stroke-width="2"/></svg>',
+ fox:'<svg viewBox="0 0 40 40"><path d="M5 22c4-4 8-2 10-1h11l4-7 2 4 3 1-2 3c-1 3-3 4-5 4v6h-3l-1-5h-8l-2 5h-3l1-7c-4 1-6 0-7-3z" fill="#e0843a" stroke="#2b2320" stroke-width="2" stroke-linejoin="round"/><path d="M5 22c-1 2 1 4 3 4" fill="none" stroke="#f6a23c" stroke-width="2.4"/></svg>'};
+// ---- stable masters: one in each faction camp, with a display mount beside them
+const STABLES=[];
+function horseTex(){const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');x.fillStyle='#2b2320';x.beginPath();x.arc(64,64,60,0,7);x.fill();x.fillStyle='#e9c46a';x.beginPath();x.arc(64,64,52,0,7);x.fill();
+ x.strokeStyle='#2b2320';x.lineWidth=14;x.lineCap='round';x.beginPath();x.arc(64,58,26,Math.PI*.15,Math.PI*.85,true);x.stroke();x.strokeStyle='#d9d4c8';x.lineWidth=7;x.beginPath();x.arc(64,58,26,Math.PI*.15,Math.PI*.85,true);x.stroke();
+ return new T.SpriteMaterial({map:new T.CanvasTexture(c),depthTest:false,fog:false})}
+{const HS=horseTex(),SN={accord:['Stablemaster Brindle Quickfold','inkfolk','windcaller','steed'],ember:['Stablemaster Rusk Emberhoof','emberkin','warden','fox']};
+ for(const k in FACTIONS){const c=FACTIONS[k].camp,toC=Math.atan2(-c.x,-c.z),s=freeSpot(c.x,c.z,toC-1.9,10),face=Math.atan2(c.x-s.x,c.z-s.z),d=SN[k];
+  const u=spawnUnit({npc:1,stable:1,faction:k,name:'Mounts: '+d[0],level:50,elite:1,rig:buildHero(d[1],d[2],1,{},k),x:s.x,z:s.z,face,stationary:1,human:1,aggro:9,reach:2.4,speed:7,hpFixed:3000,dmgFixed:45});
+  u.homeFace=face;const mk=new T.Sprite(HS);mk.scale.set(1.4,1.4,1);mk.position.y=3.9;u.obj.add(mk);u.smark=mk;
+  const dm=buildMount(d[3]);const ox=s.x+Math.sin(face+1.6)*2.6,oz=s.z+Math.cos(face+1.6)*2.6;dm.g.position.set(ox,standH(ox,oz),oz);dm.g.rotation.y=face+.4;scene.add(dm.g);u.dispMount=dm;colliders.push({x:ox,z:oz,r:1});
+  STABLES.push(u)}}
+const myStable=()=>{let b=null,bd=1e9;for(const u of STABLES){if(u.dead||isHostile(u))continue;const d=dist(P,u);if(d<bd){bd=d;b=u}}return b&&{u:b,d:bd}};
+let STABU=null;
+function closeStable(){const el=$('stab');if(el)el.classList.add('hide');STABU=null}
+function openStable(u){if(!u||u.dead||isHostile(u))return;if(dist(P,u)>6){err('Too far away');return}STABU=u;
+ let el=$('stab');if(!el){el=document.createElement('div');el.id='stab';el.className='card panel hide';$('hud').appendChild(el)}
+ for(const id of['trn','dlg','qlog','vend'])$(id)&&$(id).classList.add('hide');renderStable();el.classList.remove('hide')}
+function renderStable(){const el=$('stab');if(!el||!STABU)return;const lo=P.level<MOUNT_LV;
+ const rows=Object.keys(MOUNTS).map(k=>{const D=MOUNTS[k],own=P.mounts.includes(k),sel=(P.mountSel||P.mounts[0])===k;
+  const btn=own?(sel?'<button disabled>Riding this one</button>':`<button data-use="${k}">Ride this one</button>`):`<button data-buy="${k}" ${lo||P.coins<MOUNT_COST?'disabled':''}>${lo?'Level '+MOUNT_LV:MOUNT_COST+' marks'}</button>`;
+  return `<div class="mrow"><span class="mi">${MICON[k]}</span><div><b>${esc(D.name)}</b><small>${esc(D.desc)}</small></div>${btn}</div>`}).join('');
+ el.innerHTML=`<div class="th"><h2>${esc(STABU.name.replace(/^Mounts: /,''))}</h2><button class="opt" id="stX" style="min-height:40px;padding:2px 12px">Close</button></div>
+ <div style="font-size:13px;font-weight:700;color:var(--soft)">You are level ${P.level} · <b style="color:#a8641a">${P.coins} marks</b></div>
+ <p class="note" style="margin:6px 0 4px">${lo?'Come back at level '+MOUNT_LV+'. ':''}A mount makes you run 60% faster. ${isTouch?'Tap the horse button':'Press Z'} to summon it (1.5 seconds, standing still, out of combat). Attacking, casting or taking a hit puts you back on your feet. You can't ride in dungeons or raids.</p>${rows}`;
+ $('stX').addEventListener('click',closeStable);
+ el.querySelectorAll('button[data-buy]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.buy;if(P.level<MOUNT_LV)return err('You need level '+MOUNT_LV);if(P.coins<MOUNT_COST)return err('Not enough marks');
+  P.coins-=MOUNT_COST;P.mounts.push(k);P.mountSel=k;log('You buy a '+esc(MOUNTS[k].name)+' for '+MOUNT_COST+' marks. Press '+(isTouch?'the horse button':'Z')+' to ride.','lg-loot');toast('New mount',MOUNTS[k].name);confetti(P.x,P.z,1.4,26,0xf2c14e);
+  if(P.mounted){P.mounted=false;mountUp()}renderStable();mountBtnDraw();save()}));
+ el.querySelectorAll('button[data-use]').forEach(b=>b.addEventListener('click',()=>{P.mountSel=b.dataset.use;if(P.mounted){P.mounted=false;mountUp()}renderStable();save()}))}
+{const _tn=trainerNear;trainerNear=function(){const v=myStable();if(v&&v.d<=5){const others=[TRAINERS[ME.fac],GIVERS[ME.fac]];if(others.every(o=>!o||o.dead||dist(P,o)>v.d)){const pv=typeof myVendor==='function'?myVendor():null;if(!pv||pv.d>v.d){openStable(v.u);return true}}}return _tn()};
+ const _pk=pick;pick=function(cx,cy,act){if(mode==='game'&&STABLES.length){_m.set(cx/innerWidth*2-1,-(cy/innerHeight)*2+1);ray.setFromCamera(_m,camera);
+  const vs=STABLES.filter(u=>!u.dead);const h=ray.intersectObjects(vs.map(u=>u.rig.hit),false);
+  if(h.length){const all=ray.intersectObjects(units.filter(u=>!u.dead).map(u=>u.rig.hit),false);const u=h[0].object.userData.unit;
+   if(u&&!isHostile(u)&&all.length&&all[0].object===h[0].object){setTarget(u);if(act||dist(P,u)<6)openStable(u);else err('Walk closer to talk');return}}}
+  return _pk(cx,cy,act)};
+ const _uh=updateHud;updateHud=function(dt){_uh(dt);const bob=Math.sin(performance.now()*.004+2)*.15;const hot=P.level>=MOUNT_LV&&!mountOwned();
+  for(const u of STABLES){u.smark.visible=!u.dead&&!isHostile(u)&&mode==='game';u.smark.position.y=3.9+bob;u.smark.scale.setScalar(hot&&u.faction===ME.fac?1.75:1.4);if(u.dispMount){u.dispMount.g.visible=mode==='game'||mode==='title';animMount(u.dispMount,dt,0,0)}}
+  if(STABU&&(STABU.dead||dist(P,STABU)>8||P.dead||mode!=='game'))closeStable();mountBtnDraw()};
+ addEventListener('keydown',e=>{if(e.code==='Escape')closeStable()});
+ const hb=document.querySelector('#help tbody');if(hb)hb.insertAdjacentHTML('beforeend','<tr><td>Z</td><td>Summon or dismiss your mount (level '+MOUNT_LV+', bought from the stable master in your faction camp). Mounted you run 60% faster.</td></tr>');
+}
+// ---- other players see you riding
+{const _ho=mpHeroOut;mpHeroOut=function(){const h=_ho();if(h&&P.mounted&&MNT.id)h.mt=MNT.id;return h};
+ const _mh=mpHero;mpHero=function(h){const r=_mh(h);if(r&&h&&typeof h==='object')r.mt=MOUNTS[h.mt]?h.mt:null;return r};
+ const _mt=mpTick;mpTick=function(dt){_mt(dt);if(typeof MP==='undefined'||!MP.rps)return;
+  for(const rp of MP.rps.values()){const want=rp.h&&rp.rig&&!rp.h.dead&&rp.h.mt?rp.h.mt:null;
+   if(rp.mnt&&(rp.mnt.id!==want||!rp.rig)){scene.remove(rp.mnt.g);rp.mnt=null}
+   if(!want)continue;if(!rp.mnt){rp.mnt=buildMount(want);scene.add(rp.mnt.g)}
+   const m=rp.mnt;m.g.visible=rp.rig.g.visible;m.g.position.set(rp.x,rp.y,rp.z);m.g.rotation.y=rp.face;rp.mph=(rp.mph||0)+dt*(rp.h.mv?12:0)*(rp.h.bk?-1:1);animMount(m,dt,rp.h.mv?1:0,rp.mph);seatRider(rp.rig,m)}}}
+
+/* =================== v14 (Michael): a short intro for brand-new heroes. Each step ends when you actually do it; skippable; replay from Help. =================== */
+{const ST=[
+  {k:'move',h:'Move',pc:'Walk with <b>W A S D</b>. A and D step sideways.',ph:'Put your thumb on the <b>left side</b> of the screen and drag to walk.',at:()=>isTouch?null:null,pos:'bl'},
+  {k:'cam',h:'Look around',pc:'Hold the <b>right mouse button</b> and drag to turn the camera. Scroll to zoom.',ph:'Drag on the <b>right side</b> of the screen to turn the camera. Pinch to zoom.',pos:'c'},
+  {k:'quest',h:'Find work',pc:'People with a <b>yellow marker</b> have quests. Right-click one (or walk up and press <b>F</b>) and accept a quest.',ph:'People with a <b>yellow marker</b> have quests. Tap one and accept a quest.',pos:'c'},
+  {k:'atk',h:'Fight',pc:'<b>Click an enemy</b> to target it, then press <b>1</b> or right-click it to attack.',ph:'<b>Tap an enemy</b> to target it, then press the <b>big attack button</b>.',el:()=>document.querySelector('#bar .ab'),pos:'b'},
+  {k:'abil',h:'Use your abilities',pc:'Your abilities sit on keys <b>1 to 5</b>. Try another one: press <b>2</b>. Some need distance or a full resource bar first.',ph:'The smaller round buttons are your other abilities. Tap the <b>second one</b>.',el:()=>document.querySelector('#bar .ab:nth-child(2)'),pos:'b'},
+  {k:'loot',h:'Loot',pc:'Defeated enemies sparkle. Walk up and press <b>F</b>, or right-click the body, to take what they dropped.',ph:'Defeated enemies sparkle. <b>Tap the body</b> to take what they dropped.',pos:'c'},
+  {k:'grow',h:'Grow stronger',pc:'Visit your <b>class trainer</b> (book marker) as you level for new abilities and ranks, and spend talent points with <b>N</b>. Quest progress shows on the right; <b>J</b> opens your quest log.',ph:'Visit your <b>class trainer</b> (book marker) as you level for new abilities and ranks. Talents and everything else are in the <b>☰ menu</b>. Your quests show under your portrait.',el:()=>isTouch?$('mMore'):$('mTal'),pos:'t',done:1}];
+ const IN={on:false,i:0,f:{},mv:0,cam:0,lx:0,lz:0,ly:0,hl:null};
+ const st=document.createElement('style');st.textContent=`
+#intro{position:fixed;z-index:26;width:min(320px,78vw);padding:10px 12px 10px;background:var(--card);border:2px solid var(--ink);border-radius:10px;box-shadow:4px 5px 0 rgba(43,35,32,.3);font:600 14px/1.35 Nunito,sans-serif;color:var(--ink);pointer-events:auto;transition:left .25s,top .25s}
+#intro .ih{display:flex;justify-content:space-between;align-items:baseline;gap:8px}#intro h3{margin:0;font:800 17px Grandstander,sans-serif}#intro .is{font-size:11.5px;color:var(--soft);font-weight:800}
+#intro p{margin:5px 0 8px}#intro .ib{display:flex;gap:8px;justify-content:flex-end}#intro button{min-height:34px;padding:3px 12px;border:2px solid var(--ink);border-radius:6px;background:#fff3d6;font:800 13px Nunito}#intro button.go{background:var(--acc)}
+#intro .dots{display:flex;gap:4px;margin-top:2px}#intro .dots i{width:7px;height:7px;border-radius:50%;border:1.5px solid var(--ink);background:#fff3d6}#intro .dots i.on{background:#f2c14e}
+.introHL{animation:introPulse 1.1s ease-in-out infinite!important;z-index:5}
+@keyframes introPulse{0%,100%{box-shadow:0 0 0 0 rgba(242,193,78,.95),3px 3px 0 rgba(43,35,32,.28)}50%{box-shadow:0 0 0 9px rgba(242,193,78,0),3px 3px 0 rgba(43,35,32,.28)}}
+body.touch #intro{width:min(300px,46vw);font-size:12.5px;padding:8px 10px}body.touch #intro h3{font-size:15px}body.touch #intro p{margin:3px 0 6px}
+@media (orientation:portrait){body.touch #intro{width:min(320px,86vw)}}`;document.head.appendChild(st);
+ const card=document.createElement('div');card.id='intro';card.style.display='none';$('hud').appendChild(card);
+ function hl(el){if(IN.hl&&IN.hl!==el)IN.hl.classList.remove('introHL');IN.hl=el||null;if(el)el.classList.add('introHL')}
+ function draw(){const s=ST[IN.i];if(!s){stop(true);return}
+  card.innerHTML=`<div class="ih"><h3>${s.h}</h3><span class="is">Step ${IN.i+1} of ${ST.length}</span></div><p>${isTouch?s.ph:s.pc}</p><div class="ib"><button id="inSkip">Skip intro</button>${s.done?'<button class="go" id="inDone">Got it</button>':''}</div>
+  <div class="dots">${ST.map((_,j)=>`<i class="${j<=IN.i?'on':''}"></i>`).join('')}</div>`;
+  $('inSkip').onclick=()=>{stop(true);log('Intro skipped. You can replay it from Help.','lg-sys')};if($('inDone'))$('inDone').onclick=()=>{IN.f.grow=1;next()};
+  card.style.display='';place()}
+ function place(){const s=ST[IN.i];if(!s)return;const el=s.el&&s.el();hl(el&&el.offsetParent?el:null);const W=innerWidth,H=innerHeight,cw=card.offsetWidth,ch=card.offsetHeight;let x,y;
+  if(isTouch){x=(W-cw)/2;y=H>W?Math.round(H*.36):Math.max(8,Math.round(H*.2));if(s.k==='move'&&W>H)x=Math.max(10,W*.04)+0;}
+  else if(s.pos==='b'){const r=el&&el.getBoundingClientRect();x=r?r.left+r.width/2-cw/2:(W-cw)/2;y=r?r.top-ch-18:H-ch-130}
+  else if(s.pos==='t'){const r=el&&el.getBoundingClientRect();x=r?r.left+r.width/2-cw/2:(W-cw)/2;y=r?r.bottom+14:80}
+  else if(s.pos==='bl'){x=24;y=H-ch-250}
+  else{x=(W-cw)/2;y=Math.round(H*.18)}
+  card.style.left=clamp(x,8,W-cw-8)+'px';card.style.top=clamp(y,8,H-ch-8)+'px'}
+ function next(){IN.i++;while(IN.i<ST.length&&IN.f[ST[IN.i].k])IN.i++;if(IN.i>=ST.length){stop(true);toast('You\'re ready','The realm is yours. Have fun!');return}draw()}
+ function start(){const hp=$('help');if(hp&&!hp.classList.contains('hide')){const x=$('helpX');if(x)x.click();else hp.classList.add('hide')}IN.on=true;IN.i=0;IN.f={};IN.mv=0;IN.cam=0;IN.lx=P.x;IN.lz=P.z;IN.ly=yaw;P.introDone=0;draw()}
+ function stop(done){IN.on=false;card.style.display='none';hl(null);if(done){P.introDone=1;if(mode==='game')save()}}
+ window.INK_INTRO={start,stop,state:IN};
+ const mark=k=>{if(!IN.on)return;IN.f[k]=1;if(ST[IN.i]&&ST[IN.i].k===k)next()};
+ // detect the real actions
+ const _he=hitEnemy;hitEnemy=function(u,amt,o){const r=_he(u,amt,o);if(IN.on&&u&&!(o&&o.dot))mark('atk');return r};
+ const _fi=fire;fire=function(i,a,t){const r=_fi(i,a,t);if(IN.on){if(i>=1)mark('abil');else if(t)mark('atk')}return r};
+ const _tl=takeLoot;takeLoot=function(u,k){const r=_tl(u,k);if(IN.on&&r)mark('loot');return r};
+ const _ua=useAbility;useAbility=function(i){const r=_ua(i);if(IN.on&&i>=1&&mode==='game'&&!P.dead)mark('abil');return r};
+ if(typeof openTrainer==='function'){const _ot=openTrainer;openTrainer=function(){const r=_ot();mark('grow');return r}}
+ const _uh=updateHud;updateHud=function(dt){_uh(dt);if(!IN.on)return;if(mode!=='game'){card.style.display='none';hl(null);return}if(card.style.display==='none')draw();
+  const d=Math.hypot(P.x-IN.lx,P.z-IN.lz);if(d<5)IN.mv+=d;IN.lx=P.x;IN.lz=P.z;if(IN.mv>6)mark('move');
+  let dy=yaw-IN.ly;dy=Math.atan2(Math.sin(dy),Math.cos(dy));IN.cam+=Math.abs(dy);IN.ly=yaw;if(IN.cam>.9)mark('cam');
+  if(document.querySelector('#quest .qt'))mark('quest');
+  if(P.level>=2&&!IN.f.grow&&IN.i===ST.length-1){}
+  place()};
+ addEventListener('resize',()=>IN.on&&place());
+ // save flag per hero; start for brand-new heroes only
+ const _ms=makeSave;makeSave=function(){const s=_ms();s.introDone=P.introDone?1:0;return s};
+ const _ew=enterWorld;enterWorld=function(sv){stop(false);P.introDone=sv?(sv.introDone!=null?(sv.introDone?1:0):1):0;const r=_ew(sv);if(mode==='game'&&!P.introDone)setTimeout(()=>{if(mode==='game'&&!P.introDone&&!IN.on)start()},900);return r};
+ const _sc=showCreate;showCreate=function(s){stop(false);return _sc(s)};
+ const hb=document.querySelector('#help tbody');if(hb){hb.insertAdjacentHTML('beforeend','<tr><td>Intro</td><td><button id="inReplay" class="opt" style="min-height:34px;padding:2px 10px">Replay the intro</button></td></tr>');
+  $('inReplay').addEventListener('click',()=>{const h=$('help');if(h)h.classList.add('hide');if(mode==='game')start()})}
+}
+
+/* =================== v14 (Michael): quests that lead to the next zone, a livelier world, level 50 goals =================== */
+// 1. The Trail: finishing a zone's quests offers a breadcrumb quest to the next zone's quest giver for your faction.
+//    Zones that had no quest giver (Westwold, Southfold, Mossgrave, Thornpage, Cinderreach, Gilded Barrens) get a Wayfinder
+//    per faction with two tasks (a cull and the zone's elite), then the road onward.
+// 2. Neutral creatures (yellow names) only fight when attacked; nearby kin join in. Ambient critters wander and flee.
+//    Travellers, merchants with carts and patrols walk the roads near you.
+// 3. Level 50: three daily quests a day from a Quartermaster in each faction camp (Seals + marks, a chance at Epic or
+//    Legendary gear; Seals buy Epic gear), and a Heroic toggle at every dungeon entrance (+40% health and damage, better loot).
+{
+const ZB_=id=>ZONES.find(z=>z.id===id);
+const ZNAME=id=>id==='daily'?FACTIONS[ME.fac].campName:(ZB_(id)||{}).name||id;
+const CH=['vale','west','south','moss','fens','thorn','ash','tundra','jungle','cinder','crystal','coast','storm','canyon','gild','bone','blight'];
+const WFZ={west:{mob:'twigspider',el:'antlerking',g:[['Scout Linnet Fairleaf','inkfolk','windcaller'],['Tracker Brakka','emberkin','totem']]},
+ south:{mob:'strawman',el:'harvester',g:[['Sergeant Hollis Downe','stoneborn','warden'],['Reaper-Sister Orla','reedling','inkblade']]},
+ moss:{mob:'sporecap',el:'mycel',g:[['Lampwarden Edda','waxborn','lantern'],['Graveseer Mott','mossback','totem']]},
+ thorn:{mob:'scorpion',el:'thornqueen',g:[['Briar-Ranger Tamsin','inkfolk','windcaller'],['Thornhide Grul','stoneborn','warden']]},
+ cinder:{mob:'flamekite',el:'pyremaw',g:[['Ashwalker Corwin','waxborn','foldmage'],['Kilnmother Ysra','emberkin','totem']]},
+ gild:{mob:'giltsentry',el:'sphinx',g:[['Sandscribe Avel','skeinling','lantern'],['Dune-Khan Rasp','reedling','inkblade']]}};
+const xpA=l=>xpNeed(clamp(l|0,1,LCAP-1));
+const mobN=k=>(MOBS[k]&&MOBS[k].name)||k;
+const plural=s=>/s$/.test(s)?s:s+'s';
+const TR=()=>{P.trail=P.trail&&typeof P.trail==='object'?P.trail:{};const t=P.trail;t.done=t.done&&typeof t.done==='object'?t.done:{};t.wf=t.wf&&typeof t.wf==='object'?t.wf:{};
+ if(t.cur&&(typeof t.cur!=='object'||!CH.concat('daily').includes(t.cur.to)))t.cur=null;return t};
+const wfS=z=>{const t=TR();let o=t.wf[z];if(!o||typeof o!=='object')o=t.wf[z]={k:0,a:0,c:0};o.k=clamp(o.k|0,0,2);o.a=o.a?1:0;o.c=clamp(o.c|0,0,99);return o};
+// ---- NPCs you can talk to (Wayfinders, Quartermasters) ----
+const TALK=[];const MK={avail:MARK.avail,done:MARK.done,daily:markTex('!','#7fb8e8'),dailyDone:markTex('?','#7fb8e8')};
+function talkNpc(o){const u=spawnUnit(Object.assign({npc:1,level:50,elite:1,stationary:1,human:1,aggro:9,reach:2.4,speed:7,hpFixed:3000,dmgFixed:45},o));
+ const mk=new T.Sprite(MK.avail);mk.scale.set(1.5,1.5,1);mk.position.y=3.9;mk.visible=false;u.obj.add(mk);u.tmk=mk;TALK.push(u);return u}
+const WF={};for(const z in WFZ){const Z=ZB_(z);if(!Z)continue;const cx=Z.i*ZS,cz=Z.j*ZS;WF[z]={};
+ ['accord','ember'].forEach((f,i)=>{const g=WFZ[z].g[i],x=cx+4+(i?7:-7),zz=cz-12+5;const u=talkNpc({faction:f,name:'Wayfinder '+g[0],rig:buildHero(g[1],g[2],1,{head:{rar:2},shoulders:{rar:2}},f),x,z:zz,face:Math.PI});u.wfZone=z;u.talk=()=>openWF(z);WF[z][f]=u})}
+const QM={};const QMN={accord:['Quartermaster Bree Lantwick','waxborn','warden'],ember:['Quartermaster Skarn','emberkin','warden']};
+for(const f in FACTIONS){const c=FACTIONS[f].camp,toC=Math.atan2(-c.x,-c.z),a=toC+1.25,x=c.x+Math.sin(a)*9,z=c.z+Math.cos(a)*9,g=QMN[f]||QMN.accord;
+ const u=talkNpc({faction:f,name:g[0],rig:buildHero(g[1],g[2],2,{head:{rar:3},chest:{rar:3},shoulders:{rar:3}},f),x,z,face:a+Math.PI});u.talk=()=>openQM();QM[f]=u}
+const giverOf=z=>{if(z==='vale')return GIVERS[ME.fac];if(z==='daily')return QM[ME.fac];if(WF[z])return WF[z][ME.fac];const o=OUTPOSTS.find(p=>p.zone===z&&p.fac===ME.fac);return o&&o.giver};
+const placeOf=z=>{if(z==='vale'||z==='daily')return FACTIONS[ME.fac].campName;if(WF[z])return ZNAME(z);const o=OUTPOSTS.find(p=>p.zone===z&&p.fac===ME.fac);return o?o.name+', '+ZNAME(z):ZNAME(z)};
+// ---- zone completion ----
+function zoneDone(z){const t=TR();if(z==='vale')return !!(P.q&&P.q.i>=QUESTS.length);
+ if(WF[z])return wfS(z).k>=2;
+ if(ZQ[z]){const o=P.zq&&P.zq[z];return !!(o&&Array.isArray(o.s)&&o.s.length>=ZQ[z].list.length&&o.s.every(s=>s&&s.st===2))}return !!t.done[z]}
+const nextOf=z=>{const i=CH.indexOf(z);if(i<0)return null; /* QA: skip zones you have outlevelled or already finished */
+ for(let j=i+1;j<CH.length;j++){const n=CH[j],Z=ZB_(n);if(Z&&Z.lv&&Z.lv[1]<P.level-4)continue;if(zoneDone(n))continue;return n}return 'daily'};
+function offerFor(){const t=TR();if(t.cur)return null;let best=null;for(let i=CH.length-1;i>=0;i--){const z=CH[i];if(!zoneDone(z))continue;const n=nextOf(z);if(!n||t.done[n])continue;if(n!=='daily'&&zoneDone(n))continue;best={from:z,to:n};break}return best}
+// ---- dialog panel ----
+const st=document.createElement('style');st.textContent=`#wq{left:50%;top:50%;transform:translate(-50%,-50%);width:min(430px,94vw);max-height:calc(100% - 40px);overflow:auto;z-index:8}#wq h2{font-size:21px;margin-bottom:6px}#wq p{margin:6px 0;font-size:14px;line-height:1.4}
+#wq .dq{border-top:1.5px dashed #d9cbb0;padding:7px 0}#wq .dq b{display:block}#wq .dq small{color:var(--soft);font-weight:700}#wq .rw{color:#7a3fb5;font-weight:800}
+.plate.n{color:#9a7400}.plate.n .pb i{background:#e0b020}
+#dngw label.hero{display:flex;gap:8px;align-items:center;margin:8px 0;padding:6px 8px;border:2px dashed #b8322a;border-radius:6px;font-weight:800;cursor:pointer}#dngw label.hero input{width:20px;height:20px}`;document.head.appendChild(st);
+const W=document.createElement('div');W.id='wq';W.className='card panel hide';$('hud').appendChild(W);let wqU=null;
+function wqShow(u,h,acts){wqU=u;W.innerHTML=`<h2>${esc(u?u.name.replace(/^Wayfinder /,''):'')}</h2>${h}<div class="btns">${acts.map((a,i)=>`<button data-a="${i}"${a.go?' class="go"':''}>${esc(a.t)}</button>`).join('')}</div>`;
+ W.classList.remove('hide');W.querySelectorAll('[data-a]').forEach(b=>b.addEventListener('click',()=>{const a=acts[+b.dataset.a];if(a&&a.f)a.f();else wqClose()}))}
+function wqClose(){W.classList.add('hide');wqU=null}
+addEventListener('keydown',e=>{if(e.code==='Escape')wqClose()});
+// ---- breadcrumbs ----
+const later={};
+function bcText(o){const g=giverOf(o.to);return `<p>${o.to==='daily'?'You have done all the realm asked of you, and more. The Quartermaster in '+esc(FACTIONS[ME.fac].campName)+' has work for heroes at the height of their power.':'Word is that '+esc(ZNAME(o.to))+' needs help'+(ZB_(o.to)?' (levels '+ZB_(o.to).lv[0]+' to '+ZB_(o.to).lv[1]+')':'')+'. Travel there and report to '+esc(g?g.name:'the quest giver')+' at '+esc(placeOf(o.to))+'.'}</p>`+
+ `<p style="color:var(--soft)">Reward: ${bcXp(o.to)} experience and ${bcCoin(o.to)} marks.</p>`}
+const bcXp=z=>P.level>=LCAP?0:Math.round(xpA(z==='daily'?49:(ZB_(z)||{lv:[P.level]}).lv[0])*.08);
+const bcCoin=z=>z==='daily'?200:Math.round(((ZB_(z)||{lv:[10]}).lv[0])*4);
+function offerBC(o,from){const t=TR();const u=from||giverOf(o.from);
+ wqShow(u,`<p><b>The Road to ${esc(ZNAME(o.to))}</b></p>`+bcText(o),[{t:'Accept',go:1,f:()=>{t.cur={from:o.from,to:o.to};log('Quest accepted: The Road to '+esc(ZNAME(o.to))+'.','lg-q');toast('New quest','The Road to '+ZNAME(o.to));wqClose();renderQuest();save()}},{t:'Later',f:()=>{later[o.from]=1;wqClose()}}])}
+function arriveBC(u){const t=TR(),o=t.cur;if(!o)return;
+ wqShow(u,`<p><b>The Road to ${esc(ZNAME(o.to))}</b></p><p>${o.to==='daily'?'Ah, a true veteran. Every day I will have three jobs for you, and Seals for your trouble.':'You made it. Good: we need every pair of hands out here.'}</p>`,[{t:'Report in',go:1,f:()=>{
+  const xp=bcXp(o.to),c=bcCoin(o.to);t.done[o.to]=1;t.cur=null;if(xp)gainXp(xp);P.coins+=c;log('Quest complete: The Road to '+esc(ZNAME(o.to))+'. You receive '+c+' marks.','lg-q');toast('Quest complete','The Road to '+ZNAME(o.to));
+  renderQuest();save();if(WF[o.to])openWF(o.to);else if(o.to==='daily')openQM();else wqClose()}}])}
+// ---- Wayfinder zones ----
+function wfTask(z,k){const D=WFZ[z],Z=ZB_(z);return k===0?{title:'Cull the '+plural(mobN(D.mob)),need:8,mob:D.mob,xp:Math.round(xpA(Z.lv[0]+1)*.45),coin:Z.lv[0]*12,text:plural(mobN(D.mob))+' have overrun the roads of '+Z.name+'. Thin them out: slay 8.'}
+ :{title:mobN(D.el),need:1,mob:D.el,xp:Math.round(xpA(Z.lv[1])*.6),coin:Z.lv[1]*20,item:1,text:mobN(D.el)+' rules this land. It is an elite: bring friends or be well geared, and end it.'}}
+function openWF(z){const u=WF[z][ME.fac];if(!u)return;const t=TR(),o=wfS(z);
+ if(t.cur&&t.cur.to===z){arriveBC(u);return}
+ if(o.k<2){const Q=wfTask(z,o.k);
+  if(!o.a){wqShow(u,`<p><b>${esc(Q.title)}</b></p><p>${esc(Q.text)}</p><p style="color:var(--soft)">Reward: ${Q.xp} experience, ${Q.coin} marks${Q.item?' and a rare piece of gear':''}.</p>`,[{t:'Accept',go:1,f:()=>{o.a=1;o.c=0;log('Quest accepted: '+esc(Q.title)+'.','lg-q');wqClose();renderQuest();save()}},{t:'Not now'}]);return}
+  if(o.c>=Q.need){wqShow(u,`<p><b>${esc(Q.title)}</b></p><p>Well done. ${Q.item?'Take this, you earned it.':'The roads are a little safer.'}</p>`,[{t:'Complete',go:1,f:()=>{gainXp(Q.xp);P.coins+=Q.coin;if(Q.item)giveItem(makeItem(ZB_(z).lv[1],2));log('Quest complete: '+esc(Q.title)+'. You receive '+Q.coin+' marks.','lg-q');o.k++;o.a=0;o.c=0;renderQuest();save();
+    const nx=offerFor();if(nx&&nx.from===z)offerBC(nx,u);else wqClose()}}]);return}
+  wqShow(u,`<p><b>${esc(Q.title)}</b></p><p>${o.c} / ${Q.need} done. ${esc(Q.text)}</p>`,[{t:'Close'}]);return}
+ const nx=offerFor();if(nx&&nx.from===z){offerBC(nx,u);return}
+ wqShow(u,`<p>${esc(ZNAME(z))} is safer thanks to you. Safe travels.</p>`,[{t:'Close'}])}
+// ---- dailies ----
+const DPOOL=[
+ {id:'bone',t:'Bones of the Expanse',n:12,txt:'Slay 12 creatures in the Bleached Expanse.',k:u=>zid(u)==='bone'},
+ {id:'blight',t:'Hold Back the Blight',n:12,txt:'Slay 12 creatures in the Inkblight Waste.',k:u=>zid(u)==='blight'},
+ {id:'gild',t:'Barrens Patrol',n:12,txt:'Slay 12 creatures in the Gilded Barrens.',k:u=>zid(u)==='gild'},
+ {id:'storm',t:'Thunder on the Peaks',n:12,txt:'Slay 12 creatures in Stormcrag Peaks.',k:u=>zid(u)==='storm'},
+ {id:'canyon',t:'Canyon Sweep',n:12,txt:'Slay 12 creatures in the Redfold Canyons.',k:u=>zid(u)==='canyon'},
+ {id:'elite',t:'Big Game',n:3,txt:'Defeat 3 elite creatures out in the world.',k:u=>u.elite&&!u.inst},
+ {id:'boss',t:'Dungeon Delver',n:3,txt:'Defeat 3 dungeon bosses.',k:u=>u.boss&&u.inst},
+ {id:'heroic',t:'Heroic Deeds',n:1,txt:'Defeat a boss in a Heroic dungeon.',k:u=>u.boss&&u.inst&&(u.hk||1)>1},
+ {id:'bonedust',t:'Sun-bleached Bone Dust',n:8,txt:'Collect 8 Sun-bleached bone dust from creatures of the Bleached Expanse.',col:'Sun-bleached bone dust',k:u=>zid(u)==='bone'&&R()<.6},
+ {id:'blightink',t:'Jars of Blight Ink',n:8,txt:'Collect 8 jars of Blight ink from creatures of the Inkblight Waste.',col:'jar of Blight ink',k:u=>zid(u)==='blight'&&R()<.6}];
+const zid=u=>{const s=u.spawn||u;const z=zoneAt(s.x,s.z);return z&&z.id};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function dayPick(day){let h=2166136261;for(const ch of day){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)>>>0}const pool=DPOOL.slice(),out=[];while(out.length<3&&pool.length){h=Math.imul(h^(h>>>13),1274126177)>>>0;out.push(pool.splice(h%pool.length,1)[0])}return out}
+function DS(){const day=today();let d=P.daily;if(!d||typeof d!=='object'||d.day!==day){d=P.daily={day,q:{}}}d.q=d.q&&typeof d.q==='object'?d.q:{};
+ const L=dayPick(day);for(const D of L){const s=d.q[D.id];if(!s||typeof s!=='object')d.q[D.id]={a:0,c:0,t:0};else{s.c=clamp(s.c|0,0,D.n);s.a=s.a?1:0;s.t=s.t?1:0}}return{d,L}}
+const SEALC=15;
+function openQM(){const u=QM[ME.fac];if(!u)return;const t=TR();if(t.cur&&t.cur.to==='daily'){arriveBC(u);return}
+ if(P.level<LCAP){wqShow(u,`<p>I hand out work for heroes at the height of their power. Come back at level ${LCAP}: there will be three jobs for you every day, paid in Seals.</p>`,[{t:'Close'}]);return}
+ const {d,L}=DS();P.seals=P.seals|0;
+ const rows=L.map(D=>{const s=d.q[D.id];const btn=s.t?'<small>Done for today</small>':!s.a?`<button data-q="${D.id}" data-o="a">Accept</button>`:s.c>=D.n?`<button class="go" data-q="${D.id}" data-o="t">Complete</button>`:`<small>${s.c} / ${D.n}</small>`;
+  return `<div class="dq"><b>${esc(D.t)}</b><small>${esc(D.txt)}</small><div class="btns" style="margin-top:4px">${btn}</div></div>`}).join('');
+ wqShow(u,`<p>Three jobs a day. New jobs at midnight. Each pays <b>3 Seals</b> and 150 marks, with a chance at Epic or Legendary gear.</p>${rows}
+  <p style="margin-top:10px">You have <b>${P.seals} Seals</b>.</p><div class="btns"><button data-o="buy" ${P.seals>=SEALC?'class="go"':'disabled'}>Trade ${SEALC} Seals for an Epic piece</button></div>`,[{t:'Close'}]);
+ W.querySelectorAll('button[data-o]').forEach(b=>b.addEventListener('click',()=>{const o=b.dataset.o;if(o==='buy'){if(P.seals<SEALC)return err('Not enough Seals');if(P.bag.length>=24)return err('Your satchel is full');P.seals-=SEALC;giveItem(makeItem(LCAP,3));save();openQM();return}
+  const D=L.find(x=>x.id===b.dataset.q),s=d.q[b.dataset.q];if(!D||!s)return;
+  if(o==='a'){s.a=1;log('Daily quest accepted: '+esc(D.t)+'.','lg-q')}
+  else if(o==='t'&&s.c>=D.n&&!s.t){s.t=1;s.a=0;P.seals=(P.seals|0)+3;P.coins+=150;log('Daily quest complete: '+esc(D.t)+'. You receive 3 Seals and 150 marks.','lg-q');toast('Daily complete','+3 Seals');
+   const r=R();if(r<.01)giveItem(makeItem(LCAP,4));else if(r<.09)giveItem(makeItem(LCAP,3))}
+  renderQuest();save();openQM()}))}
+// ---- kills: Wayfinder tasks and dailies (yours, and a party member's nearby kills) ----
+{const _ku=killUnit;killUnit=function(u){const was=u&&u.dead;const r=_ku.apply(this,arguments);if(was||!u||u.npc||mode!=='game')return r;
+ let hit=false;
+ for(const z in WF){const o=wfS(z);if(!o.a||o.k>=2)continue;const Q=wfTask(z,o.k);if(u.kind===Q.mob&&o.c<Q.need){o.c++;hit=true;log(esc(Q.title)+': '+o.c+'/'+Q.need,'lg-q');if(o.c>=Q.need){log('Quest goal complete. Return to '+esc(WF[z][ME.fac].name)+'.','lg-q');toast('Quest complete','Return to '+WF[z][ME.fac].name.replace(/^Wayfinder /,''))}}}
+ if(P.level>=LCAP&&P.daily&&P.daily.day===today()){const {d,L}=DS();for(const D of L){const s=d.q[D.id];if(!s.a||s.t||s.c>=D.n)continue;let ok=false;try{ok=D.k(u)}catch(e){}if(!ok)continue;s.c++;hit=true;
+  log((D.col?'You collect a '+esc(D.col)+' (':esc(D.t)+': ')+s.c+'/'+D.n+(D.col?').':''),'lg-q');if(s.c>=D.n){log('Daily goal complete. Return to '+esc(QM[ME.fac].name)+'.','lg-q');toast('Daily complete','Return to the Quartermaster')}}}
+ if(hit){renderQuest();save()}
+ // heroic loot
+ if((u.hk||1)>1&&u.loot&&Array.isArray(u.loot.items)){const L=u.loot;L.coins=Math.round((L.coins|0)*1.5);for(const it of L.items){if(!it||['junk','mat','quest','pot'].includes(it.slot))continue;it.ilvl=(it.ilvl|0)+5;it.pow=Math.round((it.pow|0)*1.15);it.sta=Math.round((it.sta|0)*1.15);if(R()<.3)it.rar=Math.min(4,(it.rar|0)+1)}
+  if(u.boss&&R()<.35)L.items.push(makeItem(LCAP+3,3))}
+ return r}}
+// ---- quest tracker + quest log ----
+const dirWord=(dx,dz)=>{const a=Math.atan2(dx,-dz)*180/Math.PI;return['north','north-east','east','south-east','south','south-west','west','north-west'][Math.round(((a+360)%360)/45)%8]};
+(window.QLOG=window.QLOG||[]).push(()=>{const r=[],t=TR();
+ if(t.cur){const g=giverOf(t.cur.to);let prog='Go to '+placeOf(t.cur.to);if(g&&!P.inst){const d=Math.round(dist(P,g));prog=d<12?'Talk to '+g.name.replace(/^Wayfinder /,''):'Go to '+placeOf(t.cur.to)+': '+d+' yards '+dirWord(g.x-P.x,g.z-P.z)}
+  r.push({title:'The Road to '+ZNAME(t.cur.to),sub:ZNAME(t.cur.from),prog,done:false,ret:g?g.name:'',text:'Travel to '+placeOf(t.cur.to)+' and report to '+(g?g.name:'the quest giver')+'.',where:placeOf(t.cur.to),drop:()=>{const f=t.cur&&t.cur.from;t.cur=null;if(f)later[f]=1}})}
+ for(const z in WF){const o=wfS(z);if(!o.a||o.k>=2)continue;const Q=wfTask(z,o.k),g=WF[z][ME.fac];r.push({title:Q.title,sub:ZNAME(z),prog:o.c+' / '+Q.need+' slain',done:o.c>=Q.need,ret:g.name+' in '+ZNAME(z),text:Q.text,where:ZNAME(z),drop:()=>{o.a=0;o.c=0}})}
+ if(P.level>=LCAP&&P.daily&&P.daily.day===today()){const {d,L}=DS();for(const D of L){const s=d.q[D.id];if(!s.a||s.t)continue;r.push({title:D.t+' (daily)',sub:'Daily',prog:s.c+' / '+D.n,done:s.c>=D.n,ret:QM[ME.fac].name+' in '+FACTIONS[ME.fac].campName,text:D.txt,where:'',drop:()=>{s.a=0;s.c=0}})}}
+ return r});
+// ---- talking: click/tap a Wayfinder or Quartermaster, or press F near one ----
+{const _pk=pick,ry=new T.Raycaster(),m2=new T.Vector2();pick=function(cx,cy,act){if(mode==='game'){const live=TALK.filter(u=>!u.dead&&!isHostile(u));if(live.length){m2.set(cx/innerWidth*2-1,-(cy/innerHeight)*2+1);ry.setFromCamera(m2,camera);
+   const h=ry.intersectObjects(live.map(u=>u.rig.hit),false);if(h.length){const all=ry.intersectObjects(units.filter(u=>!u.dead).map(u=>u.rig.hit),false);const u=h[0].object.userData.unit;
+    if(u&&all.length&&all[0].object===h[0].object){setTarget(u);if(act||dist(P,u)<6){if(dist(P,u)>6)return err('Too far away');u.talk()}return}}}}return _pk(cx,cy,act)};
+ const nearTalk=()=>{let b=null,bd=4.6;for(const u of TALK){if(u.dead||isHostile(u))continue;const d=dist(P,u);if(d<bd){bd=d;b=u}}return b};
+ const _tn=trainerNear;trainerNear=function(){const u=nearTalk();if(u){u.talk();return true}return _tn()}}
+// ---- per frame: markers, offers, arrivals, closing the panel ----
+let tick=0,lastDone=null;
+{const _uh=updateHud;updateHud=function(dt){_uh(dt);if(mode!=='game')return;
+ if(wqU&&(dist(P,wqU)>9||P.dead||P.inst))wqClose();
+ tick-=dt;if(tick>0)return;tick=.4;const t=TR();
+ const of=offerFor();
+ // markers over our NPCs
+ for(const u of TALK){let m=null;if(!u.dead&&!isHostile(u)&&!P.inst&&dist(P,u)<120){
+   if(u.wfZone){const z=u.wfZone,o=wfS(z);if(t.cur&&t.cur.to===z)m=MK.done;else if(o.k<2){if(!o.a)m=MK.avail;else if(o.c>=wfTask(z,o.k).need)m=MK.done}else if(of&&of.from===z)m=MK.avail}
+   else{if(t.cur&&t.cur.to==='daily')m=MK.done;else if(P.level>=LCAP){const {d,L}=DS();if(L.some(D=>d.q[D.id].a&&!d.q[D.id].t&&d.q[D.id].c>=D.n))m=MK.dailyDone;else if(L.some(D=>!d.q[D.id].a&&!d.q[D.id].t))m=MK.daily}}}
+  u.tmk.visible=!!m;if(m)u.tmk.material=m}
+ // breadcrumb offer: when a zone is just finished, and whenever you are near that zone's giver
+ const doneNow=CH.filter(zoneDone).join(',');
+ const busy=[...document.querySelectorAll('#hud .panel:not(.hide)')].some(e=>e!==W);
+ if(busy&&wqU)wqClose(); // QA: another window (bag, auction house…) opened on top: fold the quest offer away
+  if(lastDone!==null&&doneNow!==lastDone&&of&&!wqU&&!P.inst&&!busy){const g=giverOf(of.from);if(g&&dist(P,g)<40)offerBC(of,g)}
+ lastDone=doneNow;
+ if(of&&!wqU&&!P.inst&&!busy){const g=giverOf(of.from);if(g){const d=dist(P,g);if(d<5.5&&!later[of.from]&&!WF[of.from])offerBC(of,g);if(d>12)later[of.from]=0}}
+ // arrival
+ if(t.cur&&!wqU&&!P.inst){const g=giverOf(t.cur.to);if(g&&dist(P,g)<5.5)arriveBC(g)}
+ if(t.cur||Object.values(t.wf).some(o=>o.a))renderQuest()}}
+// minimap + world map: a marker for your breadcrumb target (an arrow at the rim when it is far)
+{const _dm=drawMini;drawMini=function(){_dm();const t=P.trail;if(P.inst||mode!=='game'||!t||!t.cur)return;const g=giverOf(t.cur.to);if(!g)return;
+  mx.setTransform(1,0,0,1,0,0);let x=77+(g.x-P.x)*MMK,z=77+(g.z-P.z)*MMK;const dx=x-77,dz=z-77,l=Math.hypot(dx,dz);
+  if(l>68){x=77+dx/l*68;z=77+dz/l*68;mx.save();mx.translate(x,z);mx.rotate(Math.atan2(dz,dx));mx.fillStyle='#f2c14e';mx.strokeStyle='#2b2320';mx.lineWidth=1.5;mx.beginPath();mx.moveTo(7,0);mx.lineTo(-5,-5);mx.lineTo(-5,5);mx.closePath();mx.fill();mx.stroke();mx.restore()}
+  else{mx.fillStyle='#f2c14e';mx.strokeStyle='#2b2320';mx.lineWidth=1.5;mx.beginPath();mx.arc(x,z,5,0,7);mx.fill();mx.stroke();mx.fillStyle='#2b2320';mx.font='bold 8px sans-serif';mx.textAlign='center';mx.fillText('!',x,z+3)}}}
+{const _uh=updateHud;updateHud=function(dt){_uh(dt);const wm=$('wmap');const t=P.trail;if(!wm||wm.classList.contains('hide')||mode!=='game'||!t||!t.cur)return;const g=giverOf(t.cur.to);if(!g)return;
+  const c=wm.querySelector('canvas');if(!c)return;const x2=c.getContext('2d'),k=540/SIZE,X=v=>(v+HALF)*k;x2.setTransform(1,0,0,1,0,0);x2.fillStyle='#f2c14e';x2.strokeStyle='#2b2320';x2.lineWidth=2;x2.beginPath();x2.arc(X(g.x),X(g.z),7,0,7);x2.fill();x2.stroke();
+  x2.fillStyle='#2b2320';x2.font='bold 11px sans-serif';x2.textAlign='center';x2.fillText('!',X(g.x),X(g.z)+4)}}
+// ---- saving ----
+{const _ms=makeSave;makeSave=function(){const s=_ms();s.trail=P.trail||{};s.daily=P.daily||null;s.seals=P.seals|0;s.heroic=!!P.heroic;return s};
+ const _ew=enterWorld;enterWorld=function(sv){P.trail=sv&&sv.trail&&typeof sv.trail==='object'?sv.trail:{};P.daily=sv&&sv.daily&&typeof sv.daily==='object'?sv.daily:null;P.seals=sv?clamp(sv.seals|0,0,99999):0;P.heroic=!!(sv&&sv.heroic);lastDone=null;wqClose();return _ew(sv)}}
+
+// =================== 2. neutral creatures ===================
+const NEUTRAL=new Set(['boar','ribbonfox','bogtoad','stag','hedgehare','ram','briarboar','magmatoad','gravenewt','dunefox','frostmoth','crystalbeetle','gull','canyonboar','glowmoth','mosstoad','shellsnail','clifflamb','acornboar','reedtoad','marshheron','thunderram','mossslug','hushmoth']);
+const mkNeutral=u=>{if(u&&!u.npc&&!u.faction&&!u.inst&&!u.elite&&!u.boss&&NEUTRAL.has(u.kind)&&!u.neutral){u.neutral=1;u.aggro0=u.aggro;u.aggro=0}};
+for(const u of units)mkNeutral(u);
+{const _su=spawnUnit;spawnUnit=function(o){const u=_su(o);mkNeutral(u);return u}}
+{const _he=hitEnemy;hitEnemy=function(u,amt,opts){const r=_he(u,amt,opts);if(u&&u.neutral&&!u.dead){for(const v of units){if(v===u||!v.neutral||v.dead||v.kind!==u.kind||v.state!=='idle')continue;if(Math.hypot(v.x-u.x,v.z-u.z)<9)v.state='chase'}}return r}}
+{const _uh=updateHud;updateHud=function(dt){_uh(dt);if(mode!=='game')return;for(const u of units){if(!u.neutral||u.dead)continue;const pl=u.plate;if(u.state!=='chase'&&pl.classList.contains('h')){pl.classList.remove('h');pl.classList.add('n')}}}}
+
+// =================== 2b. ambient critters (one instanced mesh per kind) ===================
+{const LOW=GQ.lvl==='low',MAXC=LOW?16:36;
+ const box=(w,h,d,x,y,z,col,ry)=>{const g=new T.BoxGeometry(w,h,d).toNonIndexed();if(ry)g.rotateY(ry);g.translate(x,y,z);const n=g.attributes.position.count,c=new Float32Array(n*3),cc=new T.Color(col);for(let i=0;i<n;i++){c[i*3]=cc.r;c[i*3+1]=cc.g;c[i*3+2]=cc.b}g.setAttribute('color',new T.BufferAttribute(c,3));return g};
+ const merge=gs=>{let n=0;for(const g of gs)n+=g.attributes.position.count;const pos=new Float32Array(n*3),nor=new Float32Array(n*3),col=new Float32Array(n*3);let o=0;
+  for(const g of gs){pos.set(g.attributes.position.array,o*3);nor.set(g.attributes.normal.array,o*3);col.set(g.attributes.color.array,o*3);o+=g.attributes.position.count}
+  const m=new T.BufferGeometry();m.setAttribute('position',new T.BufferAttribute(pos,3));m.setAttribute('normal',new T.BufferAttribute(nor,3));m.setAttribute('color',new T.BufferAttribute(col,3));return m};
+ const K={rabbit:{sp:2,fl:8,hop:.22,p:[[.32,.28,.46,0,.24,0,0x9a7a5a],[.24,.24,.26,0,.44,.26,0x9a7a5a],[.06,.24,.06,-.07,.66,.24,0xb08a6a],[.06,.24,.06,.07,.66,.24,0xb08a6a],[.12,.12,.1,0,.3,-.26,0xf4efe4]]},
+  deer:{sp:1.6,fl:9,hop:0,p:[[.46,.46,1.05,0,1,0,0xa06a3a],[.18,.5,.18,0,1.36,.46,0xa06a3a],[.24,.24,.44,0,1.62,.62,0xa8744a],[.1,.8,.1,-.16,.4,.38,0x6a4426],[.1,.8,.1,.16,.4,.38,0x6a4426],[.1,.8,.1,-.16,.4,-.38,0x6a4426],[.1,.8,.1,.16,.4,-.38,0x6a4426],[.14,.16,.1,0,1.12,-.54,0xf4efe4]]},
+  goat:{sp:1.4,fl:8,hop:0,p:[[.46,.46,.78,0,.72,0,0xddd4c4],[.24,.3,.34,0,1.02,.46,0xe4dccc],[.06,.22,.06,-.08,1.24,.4,0x6a5a4a,],[.06,.22,.06,.08,1.24,.4,0x6a5a4a],[.1,.5,.1,-.15,.25,.28,0x8a7a6a],[.1,.5,.1,.15,.25,.28,0x8a7a6a],[.1,.5,.1,-.15,.25,-.28,0x8a7a6a],[.1,.5,.1,.15,.25,-.28,0x8a7a6a]]},
+  frog:{sp:1.2,fl:6,hop:.3,p:[[.36,.2,.38,0,.12,0,0x5a8a3a],[.1,.1,.1,-.1,.26,.12,0xe8e0c0],[.1,.1,.1,.1,.26,.12,0xe8e0c0],[.14,.08,.2,-.2,.05,-.08,0x4a7a2a],[.14,.08,.2,.2,.05,-.08,0x4a7a2a]]},
+  crab:{sp:1.3,fl:6,hop:0,side:1,p:[[.5,.18,.38,0,.16,0,0xd0503a],[.16,.12,.16,-.3,.16,.26,0xe0603a],[.16,.12,.16,.3,.16,.26,0xe0603a],[.6,.05,.05,0,.08,.1,0xa0402a],[.6,.05,.05,0,.08,-.1,0xa0402a]]},
+  bird:{sp:1.1,fl:7,hop:.12,bird:1,p:[[.18,.18,.34,0,.2,0,0x6a6a7a],[.14,.14,.14,0,.34,.16,0x5a5a6a],[.05,.05,.12,0,.33,.28,0xe0902a],[.03,.12,.03,-.04,.06,0,0xd08a2a],[.03,.12,.03,.04,.06,0,0xd08a2a]]},
+  fox:{sp:2,fl:9,hop:0,p:[[.28,.28,.66,0,.38,0,0xd0702a],[.22,.22,.28,0,.52,.4,0xd0702a],[.1,.08,.16,0,.48,.58,0xf4efe4],[.07,.14,.05,-.07,.7,.36,0x3a2a20],[.07,.14,.05,.07,.7,.36,0x3a2a20],[.12,.12,.4,0,.44,-.48,0xe0802a],[.08,.3,.08,-.1,.15,.2,0x3a2a20],[.08,.3,.08,.1,.15,.2,0x3a2a20],[.08,.3,.08,-.1,.15,-.2,0x3a2a20],[.08,.3,.08,.1,.15,-.2,0x3a2a20]]}};
+ const BIO={vale:['rabbit','deer','bird'],woods:['deer','rabbit','fox','bird'],downs:['rabbit','bird','goat'],hollow:['frog','bird','rabbit'],fens:['frog','bird'],thorn:['rabbit','fox'],ash:['goat','bird'],cinder:['goat'],barren:['fox','rabbit'],
+  tundra:['rabbit','goat','fox'],jungle:['frog','bird'],crystal:['goat','bird'],coast:['crab','bird'],storm:['goat','bird'],canyon:['goat','rabbit','fox'],bone:['bird','fox'],blight:['frog']};
+ const mat=new T.MeshLambertMaterial({vertexColors:true});const IM={},DUM=new T.Object3D(),CC=new T.Color();
+ for(const k in K){const m=new T.InstancedMesh(merge(K[k].p.map(a=>box(...a))),mat,MAXC);m.count=0;m.frustumCulled=false;m.castShadow=false;m.receiveShadow=false;m.visible=false;
+  for(let i=0;i<MAXC;i++){CC.setHSL(0,0,.85+R()*.25);m.setColorAt(i,CC)}scene.add(m);IM[k]=m}
+ const C=[];window.CRITTERS=C;
+ const okSpot=(x,z)=>{if(Math.abs(x)>BOUND-8||Math.abs(z)>BOUND-8||inWater(x,z))return false;const h=standH(x,z);if(Math.abs(standH(x+1.5,z)-h)>1.1||Math.abs(standH(x,z+1.5)-h)>1.1)return false;
+  for(const k in FACTIONS){const c=FACTIONS[k].camp;if(Math.hypot(x-c.x,z-c.z)<CAMP_R+4)return false}return true};
+ function spawnC(c,near){for(let tries=0;tries<12;tries++){const a=R()*6.283,r=near?18+R()*60:50+R()*35,x=P.x+Math.sin(a)*r,z=P.z+Math.cos(a)*r;if(!okSpot(x,z))continue;const Z=zoneAt(x,z);const L=BIO[Z&&Z.bio]||BIO.vale;
+   c.k=L[R()*L.length|0];c.x=x;c.z=z;c.f=R()*6.28;c.st=0;c.t=R()*3;c.ph=R()*6;c.tx=null;c.fly=0;c.s=.85+R()*.35;return true}c.k=null;return false}
+ for(let i=0;i<MAXC;i++){const c={};C.push(c);c.k=null}
+ let init=false;
+ const _uh=updateHud;updateHud=function(dt){_uh(dt);dt=Math.min(dt||.016,.1);
+  if(mode!=='game'||P.inst){for(const k in IM)IM[k].visible=false;init=false;return}
+  if(!init){init=true;for(const c of C)spawnC(c,true)}
+  const cnt={};for(const k in IM)cnt[k]=0;
+  for(const c of C){if(!c.k){if(R()<.02)spawnC(c,false);continue}
+   const D=K[c.k];let dx=c.x-P.x,dz=c.z-P.z,d=Math.hypot(dx,dz);if(d>100){spawnC(c,false);if(!c.k)continue;dx=c.x-P.x;dz=c.z-P.z;d=Math.hypot(dx,dz)}
+   if(d<D.fl&&!P.dead&&c.st!==2){c.st=2;c.t=2.2+R();if(D.bird)c.fly=.01}
+   let mv=0;
+   if(c.st===2){c.t-=dt;const sp=D.sp*3.2;const l=d||1;c.f=Math.atan2(dx/l,dz/l);const nx=c.x+dx/l*sp*dt,nz=c.z+dz/l*sp*dt;if(!inWater(nx,nz)||D.bird){c.x=nx;c.z=nz}mv=1;if(c.fly){c.fly+=dt*4;if(c.fly>14){spawnC(c,false);continue}}if(c.t<=0&&!c.fly){c.st=0;c.t=1+R()*3}}
+   else if(c.st===1){const tx=c.tx.x-c.x,tz=c.tx.z-c.z,l=Math.hypot(tx,tz);if(l<.3||(c.t-=dt)<=0){c.st=0;c.t=1.5+R()*4}else{c.f=Math.atan2(tx,tz);const nx=c.x+tx/l*D.sp*dt,nz=c.z+tz/l*D.sp*dt;if(okSpot(nx,nz)){c.x=nx;c.z=nz;mv=1}else{c.st=0;c.t=1}}}
+   else{c.t-=dt;if(c.t<=0){const a=R()*6.28,r=3+R()*7;c.tx={x:c.x+Math.sin(a)*r,z:c.z+Math.cos(a)*r};c.st=1;c.t=6}}
+   c.ph+=dt*(mv?(c.st===2?14:8):0);
+   const i=cnt[c.k]++,m=IM[c.k];if(i>=MAXC)continue;
+   const y=standH(c.x,c.z)+(c.fly||0)+(D.hop?Math.abs(Math.sin(c.ph))*D.hop*mv:0)+(mv&&!D.hop?Math.abs(Math.sin(c.ph))*.05:0);
+   DUM.position.set(c.x,y,c.z);DUM.rotation.set(D.hop?-Math.sin(c.ph)*.15*mv:0,c.f+(D.side&&mv?Math.PI/2:0),0);DUM.scale.setScalar(c.s);DUM.updateMatrix();m.setMatrixAt(i,DUM.matrix)}
+  for(const k in IM){const m=IM[k];m.count=Math.min(MAXC,cnt[k]);m.visible=m.count>0;if(m.count)m.instanceMatrix.needsUpdate=true}}}
+
+// =================== 2c. road life: travellers, merchants with carts, patrols ===================
+{const LOW=GQ.lvl==='low',N=LOW?2:5;const RAC=Object.keys(RACE),CLS=Object.keys(CLASSES).filter(c=>c!=='shapefolder');
+ const W2=[];let made=false;
+ const cartMat=new T.MeshLambertMaterial({color:0x8a6a45}),clothMat=new T.MeshLambertMaterial({color:0xe9dfc8}),wheelMat=new T.MeshLambertMaterial({color:0x4a3a2a});
+ function mkCart(){const g=new T.Group();const b=new T.Mesh(new T.BoxGeometry(1.2,.45,1.6),cartMat);b.position.y=.65;g.add(b);const top=new T.Mesh(new T.CylinderGeometry(.62,.62,1.5,8,1,true,0,Math.PI),clothMat);top.rotation.z=Math.PI/2;top.rotation.y=Math.PI/2;top.position.y=.9;g.add(top);
+  for(const s of[-1,1]){const w=new T.Mesh(new T.CylinderGeometry(.36,.36,.12,10),wheelMat);w.rotation.z=Math.PI/2;w.position.set(s*.66,.36,0);g.add(w)}g.visible=false;scene.add(g);return g}
+ function make(){made=true;for(let i=0;i<N;i++){const type=i===0?'merchant':i===1?'guard':i%2?'traveller':'merchant';const fac=type==='guard'?ME.fac:(R()<.5?'accord':'ember');
+   const race=RAC.filter(r=>RACE[r].fac===fac);const rc=race.length?race[R()*race.length|0]:RAC[0];
+   const rig=buildHero(rc,type==='guard'?'warden':CLS[R()*CLS.length|0],R()*3|0,type==='guard'?{head:{rar:2},shoulders:{rar:2},chest:{rar:2}}:null,fac);rig.hit.visible=false;rig.g.visible=false;scene.add(rig.g);
+   W2.push({type,rig,cart:type==='merchant'?mkCart():null,road:null,seg:0,t:0,dir:1,x:0,z:0,f:0,ph:0,on:false})}}
+ const nearRoads=()=>ROADS.filter(r=>r.some(p=>Math.hypot(p[0]-P.x,p[1]-P.z)<140));
+ function place(w){const L=nearRoads();if(!L.length){w.on=false;return}for(let k=0;k<8;k++){const r=L[R()*L.length|0];if(r.length<2)continue;const s=R()*(r.length-1)|0,t=R();const a=r[s],b=r[s+1];const x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t;const d=Math.hypot(x-P.x,z-P.z);
+   if(d<35||d>110||inWater(x,z))continue;Object.assign(w,{road:r,seg:s,t,dir:R()<.5?1:-1,x,z,on:true});w.rig.g.visible=true;if(w.cart)w.cart.visible=true;return}w.on=false;w.rig.g.visible=false;if(w.cart)w.cart.visible=false}
+ const _uh=updateHud;updateHud=function(dt){_uh(dt);dt=Math.min(dt||.016,.1);if(mode!=='game'||P.inst){for(const w of W2){w.rig.g.visible=false;if(w.cart)w.cart.visible=false;w.on=false}return}
+  if(!made)make();
+  for(const w of W2){if(!w.on||Math.hypot(w.x-P.x,w.z-P.z)>130){if(R()<.03)place(w);continue}
+   const r=w.road,a=r[w.seg],b=r[w.seg+1];const sl=Math.hypot(b[0]-a[0],b[1]-a[1])||1,sp=(w.type==='guard'?1.9:w.type==='merchant'?1.5:1.7);
+   w.t+=w.dir*sp*dt/sl;if(w.t>1){if(w.seg<r.length-2){w.seg++;w.t=0}else{w.t=1;w.dir=-1}}else if(w.t<0){if(w.seg>0){w.seg--;w.t=1}else{w.t=0;w.dir=1}}
+   const a2=r[w.seg],b2=r[w.seg+1];const x=a2[0]+(b2[0]-a2[0])*w.t,z=a2[1]+(b2[1]-a2[1])*w.t;const hx=(b2[0]-a2[0])*w.dir,hz=(b2[1]-a2[1])*w.dir;w.f=Math.atan2(hx,hz);
+   // step aside a little so they walk at the road's edge, not in the middle
+   const off=w.type==='guard'?-1.4:1.4,l=Math.hypot(hx,hz)||1;w.x=x+hz/l*off;w.z=z-hx/l*off;w.ph+=dt*8;
+   const g=w.rig.g;g.position.set(w.x,standH(w.x,w.z),w.z);g.rotation.y=w.f;animHero(w.rig,dt,1,w.ph,0);
+   if(w.cart){const cx=w.x-Math.sin(w.f)*2.3,cz=w.z-Math.cos(w.f)*2.3;w.cart.position.set(cx,standH(cx,cz),cz);w.cart.rotation.y=w.f}}}}
+
+// =================== 3b. heroic dungeons ===================
+{const HR={};
+ const heroRow=()=>{if(P.level<LCAP)return;const b=dngW.querySelector('.btns');if(!b||dngW.querySelector('label.hero'))return;const l=document.createElement('label');l.className='hero';
+  l.innerHTML=`<input type="checkbox" ${P.heroic?'checked':''}> Heroic: enemies have 40% more health and hit 40% harder; better loot. Applies when you enter.`;b.before(l);l.querySelector('input').addEventListener('change',e=>{P.heroic=e.target.checked;save()})};
+ const _od=openDg;openDg=function(kind){const r=_od(kind);if(kind==='enter')heroRow();return r};
+ const _xo=xdOpen;xdOpen=function(d,kind){const r=_xo(d,kind);if(kind==='enter')heroRow();return r};
+ const setRun=()=>{if(P.inst)HR[P.inst]=P.heroic&&P.level>=LCAP?1.4:1};
+ const _de=dgEnter;dgEnter=function(){const r=_de.apply(this,arguments);setRun();if(P.inst&&HR[P.inst]>1)toast('Heroic','Enemies here have 40% more health and damage.');return r};
+ const _xe=xdEnter;xdEnter=function(d){const r=_xe.apply(this,arguments);setRun();if(P.inst&&HR[P.inst]>1)toast('Heroic',d.name+': enemies have 40% more health and damage.');return r};
+ window.HEROIC=HR;
+ const _uh=updateHud;updateHud=function(dt){_uh(dt);if(!P.inst||mode!=='game')return;const f=HR[P.inst]||1;
+  for(const u of units){if(u.inst!==P.inst||u.npc||u.isPlayer)continue;const h=u.hk||1;if(h===f)continue;const r=f/h;u.maxHp=Math.round(u.maxHp*r);u.hp=Math.min(u.maxHp,Math.max(u.dead?0:1,Math.round(u.hp*r)));u.dmg*=r;if(u.baseDmg)u.baseDmg*=r;u.hk=f}}}
+
+// help line
+{const hb=document.querySelector('#help tbody');if(hb)hb.insertAdjacentHTML('beforeend','<tr><td>Onward</td><td>Finishing a zone\'s quests sends you on to the next zone (a gold marker on your maps). Wayfinders give quests in zones with no outpost. Yellow names are neutral: they only fight if you attack. At level 50, the Quartermaster in your camp has 3 daily quests, and dungeons have a Heroic option.</td></tr>')}
+}
+
+/* =================== v14 integration: sounds for the new features =================== */
+{const SA=()=>window.INK_AUDIO&&window.INK_AUDIO.S;
+ const _lg=log;log=function(h,cls){try{const S=SA();if(S&&typeof h==='string'){if(/^Daily quest accepted/.test(h))S.qaccept();else if(/^Daily quest complete/.test(h))S.qdone();else if(/^Auction house: (you buy|your sales paid)|^You buy a /.test(h))S.coins()}}catch(e){}return _lg.apply(this,arguments)};
+ if(typeof mountUp==='function'){const _mu=mountUp;mountUp=function(){const r=_mu.apply(this,arguments);try{const S=SA();if(S&&P.mounted){S.land();S.loot()}}catch(e){}return r}}
+}
+
+/* v14 phone QA: bigger touch targets in the new panels, smaller camp markers on phones */
+{const st=document.createElement('style');st.textContent=`
+body.touch #hud .panel input[type=checkbox],body.touch #sndP input[type=checkbox],body.touch #dngw input[type=checkbox]{flex:none;width:26px;height:26px;vertical-align:middle}
+body.touch #dngw label{display:inline-flex;align-items:center;gap:8px;min-height:44px}
+body.touch #cloudW .x{min-height:44px;min-width:48px}
+body.touch #ah select,body.touch #ah input{min-height:44px;font-size:15px}
+body.touch #wq .dq button{min-height:44px}
+body.touch #ah>:nth-child(-n+2),body.touch #stab>:nth-child(-n+2),body.touch #sndP>:first-child{padding-right:56px}
+body.touch #sndP .fr-top{margin-bottom:24px}body.touch #dngw>:nth-child(-n+2){padding-right:56px}
+@media (orientation:portrait){body.touch #ah{top:calc(env(safe-area-inset-top,0px) + 7vh)!important;bottom:0!important;left:0!important;right:0!important;border-radius:16px 16px 0 0!important}}`;document.head.appendChild(st);
+ if(isTouch){const _uh=updateHud;updateHud=function(dt){_uh(dt);for(const u of units){for(const k of['amark','smark','tmk']){const m=u[k];if(m&&m.scale.x!==1)m.scale.set(1,1,1)}}}}
+}
+
+/* v14 (Michael): your marks, shown clearly in the satchel */
+{const coin='<svg viewBox="0 0 32 32" width="20" height="20" style="vertical-align:-4px"><circle cx="16" cy="16" r="11" fill="#f2c14e" stroke="#2b2320" stroke-width="2"/><circle cx="16" cy="16" r="5" fill="none" stroke="#a8641a" stroke-width="2"/></svg>';
+ const st=document.createElement('style');st.textContent='#bag .mpill{display:inline-flex;align-items:center;gap:5px;float:right;padding:2px 10px;border:2px solid var(--ink);border-radius:14px;background:#fff3d6;font:800 15px Nunito,sans-serif;color:#2b2320}';document.head.appendChild(st);
+ const draw=()=>{const el=$('bag');if(!el||el.classList.contains('hide'))return;const h=[...el.querySelectorAll('h3')].find(x=>/^Satchel/.test(x.textContent));if(!h)return;let m=h.querySelector('.mpill');
+  const txt=coin+'<span>'+(P.coins|0).toLocaleString()+' marks</span>';if(!m){m=document.createElement('span');m.className='mpill';m.title='Your marks';h.appendChild(m)}if(m._h!==txt){m.innerHTML=txt;m._h=txt}};
+ const _rb=renderBag;renderBag=function(){const r=_rb.apply(this,arguments);draw();return r};
+ const _uh=updateHud;updateHud=function(dt){_uh(dt);draw()}}
 
 {let toSel=false;try{toSel=sessionStorage.getItem('inkfold.toSelect')==='1';sessionStorage.removeItem('inkfold.toSelect')}catch(e){}if(toSel)showSelect();else showTitle()}
 requestAnimationFrame(frame);
