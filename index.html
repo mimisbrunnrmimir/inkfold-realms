@@ -7506,6 +7506,53 @@ function bbAdd(it,v){if(!it)return;P.bb=Array.isArray(P.bb)?P.bb:[];P.bb.unshift
    P.coins-=o.v;P.bb.splice(k,1);const it=o.it;it.id=itemId++;P.bag.push(it);log('You buy back '+esc(it.name)+' for '+o.v+' marks.','lg-loot');renderVendor();renderBag();if(typeof potBarDraw==='function')potBarDraw();save()}))};
 }
 
+/* =================== v14.3 (Michael): no kiting mobs far above your level; every update brings players onto the new version =================== */
+// From 5 levels above you (k grows from 1/6 at 5 above to 1 at 10+ above):
+//  - while chasing you they run faster than you on foot (8% + 12%·k faster); a mount can still get away
+//  - they resist slows, roots and stuns (20% at 5 above, +10% per extra level, up to 70%); the rest last up to 50% shorter
+//  - they take less damage from you (5% at 5 above, +5% per extra level, up to 40%)
+// Mobs under 5 levels above you are unchanged, so kiting near your level still works. Dodge/parry by level gap stays as it was.
+{const gapOf=u=>(u&&!u.isPlayer&&!u.npc&&!u.faction&&!u.fake)?(u.level|0)-(P.level|0):0;
+ const kOf=g=>g<5?0:Math.min(1,(g-4)/6);
+ const resist=(u,kind)=>{const g=gapOf(u);if(g<5)return false;if(R()<Math.min(.7,.2+(g-5)*.1)){floatText(u,'Resist','x');return true}return false};
+ const shorter=(u,s)=>{const k=kOf(gapOf(u));return s*(1-.5*k)};
+ const _st=stun;stun=function(u,s,b){if(resist(u))return;return _st.call(this,u,shorter(u,s),b)};
+ const _ro=rootU;rootU=function(u,s){if(resist(u))return;return _ro.call(this,u,shorter(u,s))};
+ const _sl=slowU;slowU=function(u,s,f){if(resist(u))return;return _sl.call(this,u,shorter(u,s),f)};
+ const _he=hitEnemy;hitEnemy=function(u,amt,opts){const g=gapOf(u);if(g>=5&&amt>0)amt*=1-Math.min(.4,.05*(g-4));return _he.call(this,u,amt,opts)};
+ const _uh=updateHud;updateHud=function(dt){_uh(dt);if(mode!=='game')return;const foot=7.2;
+  for(const u of units){if(u.dead||u.inst&&!P.inst)continue;const g=gapOf(u);
+   if(u.state==='chase'&&g>=5){if(u.spd0==null)u.spd0=u.speed;u.speed=Math.max(u.spd0,foot*(1.08+.12*kOf(g)))}
+   else if(u.spd0!=null){u.speed=u.spd0;u.spd0=null}}};
+}
+// ---- updates: open games check for a new version, save, show a notice, then reload onto it ----
+// version.json sits next to the game on GitHub Pages ({"v":"v14.3"}); bump INK_BUILD and version.json together on every release.
+const INK_BUILD='v14.3';
+{const PAGES='https://mimisbrunnrmimir.github.io/inkfold-realms/';
+ const onPages=location.hostname==='mimisbrunnrmimir.github.io';
+ const isApp=navigator.userAgent.includes('Electron');
+ const url=()=>(onPages?new URL('version.json',location.href).href:PAGES+'version.json')+'?t='+Date.now();
+ let busy=false,shown=false;
+ const notice=(txt,btn)=>{let el=document.getElementById('updN');if(!el){el=document.createElement('div');el.id='updN';el.className='card';
+   el.style.cssText='position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:99;padding:10px 14px;font-weight:800;max-width:92vw;text-align:center';document.body.appendChild(el)}
+  el.innerHTML=txt+(btn?` <button class="opt" id="updB" style="margin-left:8px;min-height:36px">${btn}</button>`:'');return el};
+ async function check(){if(busy||(!onPages&&!isApp))return;busy=true;try{
+   const r=await fetch(url(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();const v=String(j&&j.v||'');if(!v||v===INK_BUILD)return;
+   if(isApp&&!onPages){if(shown)return;shown=true;const el=notice('A new version ('+v+') is out.','Get it');el.querySelector('#updB').onclick=()=>{try{window.open('https://github.com/mimisbrunnrmimir/inkfold-realms/releases/latest')}catch(e){}};return}
+   // loop guard: reload for the same version at most once every 15 minutes
+   let g={};try{g=JSON.parse(sessionStorage.getItem('inkfold.upd')||'{}')}catch(e){}
+   if(g.v===v&&Date.now()-(g.t||0)<15*60e3)return;
+   try{sessionStorage.setItem('inkfold.upd',JSON.stringify({v,t:Date.now()}))}catch(e){}
+   try{if(mode==='game'&&typeof save==='function')save()}catch(e){}
+   let n=8;const el=notice('Inkfold Realms has been updated to '+v+'. Your hero is saved. Reloading in <span id="updS">'+n+'</span>…','Reload now');
+   const go=()=>{try{if(mode==='game'&&typeof save==='function')save()}catch(e){}try{if(mode==='game')sessionStorage.setItem('inkfold.toSelect','1')}catch(e){}
+    try{navigator.serviceWorker&&navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{})}catch(e){}
+    location.replace(location.pathname+'?v='+encodeURIComponent(v))};
+   el.querySelector('#updB').onclick=go;const t=setInterval(()=>{n--;const s=document.getElementById('updS');if(s)s.textContent=n;if(n<=0){clearInterval(t);go()}},1000);
+  }catch(e){}finally{busy=false}}
+ setTimeout(check,15000);setInterval(check,120000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+}
+
 {let toSel=false;try{toSel=sessionStorage.getItem('inkfold.toSelect')==='1';sessionStorage.removeItem('inkfold.toSelect')}catch(e){}if(toSel)showSelect();else showTitle()}
 requestAnimationFrame(frame);
 }
