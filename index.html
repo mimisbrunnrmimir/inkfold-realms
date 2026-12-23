@@ -3326,7 +3326,7 @@ function mpTick(dt){
   const df=Math.atan2(Math.sin(h.face-rp.face),Math.cos(h.face-rp.face));rp.face+=df*Math.min(1,dt*12);
   if(!near){mpDropRig(rp);rp.plate.style.display='none';if(rp.bubbleEl)rp.bubbleEl.style.display='none';return}
   if(rp.rigKey!==h.key)mpBuildRig(rp);
-  const rig=rp.rig;rig.g.position.set(rp.x,rp.y,rp.z);rig.g.rotation.y=rp.face;rp.anim+=dt*(h.mv?11:0);
+  const rig=rp.rig;rig.g.position.set(rp.x,rp.y,rp.z);rig.g.rotation.y=rp.face;rp.anim+=dt*(h.mv?11:0)*(h.bk?-1:1);if(rig.A){rig.A.dir=h.bk?-1:1;rig.A.run=h.mv&&!h.bk?1:0} // v13.1: peers backpedal and run too
   if(h.dead){rig.body.rotation.x=-Math.PI/2;rig.body.position.y=.3}
   else{if(rig.body.rotation.x===-Math.PI/2){rig.body.rotation.x=0;rig.body.position.y=0}
    if(rig.form&&typeof animForm==='function')animForm(rig,dt,h.mv?1:0,rp.anim,0);else if(!rig.form)animHero(rig,dt,h.mv?1:0,rp.anim,0);
@@ -6502,6 +6502,10 @@ body.touch.v131tf #toast,body.touch.v131tf #hud #toast{top:calc(var(--st,8px) + 
    const gh=standH(P.x,P.z);if(P.grounded||P.y<gh+.3)P.y=Math.max(gh,Math.min(P.y,y0));if(P.rig)P.rig.g.position.set(P.x,P.y,P.z)}
   return r};
 }
+
+/* v13.1: send backpedal to other players */
+{const _ho=mpHeroOut;mpHeroOut=function(){const h=_ho();if(h&&P.back&&isMoving)h.bk=1;return h};
+ const _mh=mpHero;mpHero=function(h){const r=_mh(h);if(r&&h&&typeof h==='object')r.bk=h.bk?1:0;return r}}
 
 {let toSel=false;try{toSel=sessionStorage.getItem('inkfold.toSelect')==='1';sessionStorage.removeItem('inkfold.toSelect')}catch(e){}if(toSel)showSelect();else showTitle()}
 requestAnimationFrame(frame);
