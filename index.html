@@ -6403,6 +6403,9 @@ if(isTouch){
    tp.insertAdjacentHTML('beforeend',`<br><span style="color:#3d6fa8;font-weight:800">Hits for about ${hitAt(c,r)}</span> <small>(${c.b} + ${c.k} × ${pwName()}${r>1?', rank '+r:''}, before armour)</small>`)})})};
 }
 
+/* v14.1 (Michael): how close someone must be to see through Stealth, by how many levels they are above the stealthed player.
+   Under 5 levels above: only when almost touching (1.5 yards). From 5 levels above: 4 yards, then 2.5 more per extra level (10 above = 16.5). */
+function STEALTH_DET(gap){return gap<5?1.5:4+(gap-5)*2.5}
 /* =================== v13 (Michael): Inkblade Stealth, with abilities that only work from Stealth =================== */
 // Erase: out of combat it slips you into Stealth (short cooldown); in combat it is the old vanish and then Stealth (60 s cooldown).
 // In Stealth: enemies don't notice you unless you come very close (closer still for lower-level enemies), you move 20% slower,
@@ -6446,7 +6449,7 @@ if(isTouch){
  const _uh=updateHud;updateHud=function(dt){_uh(dt);if(!P.stealth)return;
   if(ME.cls!=='inkblade'||P.dead||mode!=='game'){leaveStealth();return}
   P.autoAtk=false;if(!P.buffs.veil)P.buffs.veil={t:1e9,stealth:1};if(P.rig){P.rig.g.visible=true;if(!P.rig._st)stealthLook(true)}
-  for(const u of units){if(u.dead||!isHostile(u)||u.npc||u.isPlayer||u.neutral||u.state==='chase'||(u.stunT>0))continue;const det=2.2+Math.max(0,(u.level|0)-(P.level|0))*.6;
+  for(const u of units){if(u.dead||!isHostile(u)||u.npc||u.isPlayer||u.neutral||u.state==='chase'||(u.stunT>0))continue;const det=STEALTH_DET((u.level|0)-(P.level|0));
    if(Math.hypot(u.x-P.x,u.z-P.z)<det){leaveStealth(u.name+' spots you!');u.state='chase';break}}};
 }
 
@@ -6455,9 +6458,9 @@ if(isTouch){
  const _mh=mpHero;mpHero=function(h){const r=_mh(h);if(r&&h&&typeof h==='object')r.st=h.st?1:0;return r};
  const _mt=mpTick;mpTick=function(dt){_mt(dt);if(typeof MP==='undefined'||!MP.rps)return;
   for(const rp of MP.rps.values()){if(!rp.h||!rp.rig)continue;const st=!!rp.h.st;if(!st&&!rp._stH)continue;
-   const hide=st&&rp.faction!==ME.fac&&Math.hypot(rp.x-P.x,rp.z-P.z)>3;rp._stH=st;
+   const grp=typeof ptIsMember==='function'&&ptIsMember(rp.peer),hide=st&&!grp&&Math.hypot(rp.x-P.x,rp.z-P.z)>STEALTH_DET((P.level|0)-(rp.level|0));rp._stH=st;
    if(hide){rp.rig.g.visible=false;if(rp.plate)rp.plate.style.display='none';if(P.target===rp)setTarget(null)}
-   else if(!st){rp.rig.g.visible=true}}};
+   else{rp.rig.g.visible=true}}};
 }
 
 /* =================== v13.1 (Michael): calmer phone screen. Touch only; a computer is unchanged. =================== */
