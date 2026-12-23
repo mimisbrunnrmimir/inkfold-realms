@@ -3153,7 +3153,7 @@ function updateHud(dt){
  if(C.combo){if(C.combo.bar){const gb=$('glowB');if(gb)gb.style.width=P.combo+'%'}else{const ps=$('pCombo').children;for(let i=0;i<ps.length;i++)ps[i].classList.toggle('on',i<Math.floor(P.combo))}}
  $('pLv').textContent=P.level;
  const bn={shield:'Shield Fold',firm:'Stand Firm',ward:'Ward',unfold:'Unfolded',hot:'Warm Glow',bloom:'Bloom',tguard:'Guarded',tamb:'Ambush',veil:'Erased',pswift:'Swiftness',piron:'Ironbark',pfury:'Fury',pwis:'Wisdom',mpois:'Poisoned',mbleed:'Bleeding',mroot:'Webbed',mslow:'Chilled',mfear:'Terrified',mdaze:'Dazed'};
- const pbs=Object.keys(P.buffs).map(k=>`<span>${bn[k]} ${Math.ceil(P.buffs[k].t)}s</span>`).join('');if(pbs!==hudPB){hudPB=pbs;$('pBuf').innerHTML=pbs}
+ const pbs=Object.keys(P.buffs).map(k=>`<span>${P.buffs[k].stealth?'Stealth':bn[k]+' '+Math.ceil(P.buffs[k].t)+'s'}</span>`).join('');if(pbs!==hudPB){hudPB=pbs;$('pBuf').innerHTML=pbs}
  const t=P.target;if(t){const tFr=!isHostile(t);$('tName').textContent=t.name+(t.elite&&!(t.npc&&tFr)?' (elite)':'');$('tName').style.color=tFr?'#2c6a20':'#a3261c';$('tLv').textContent=t.level;$('tHp').style.background=tFr?'#3d8a2f':'#c0392b';$('tHp').style.width=(Math.max(0,t.hp)/t.maxHp*100)+'%';$('tHpT').textContent=t.dead?'Dead':Math.ceil(t.hp)+' / '+t.maxHp;
   const tb=[];if(t.stunT>0)tb.push(t.crumple?'Crumpled':t.stunBreak?'Dazed':'Stunned');if(t.rootT>0)tb.push('Rooted');if(t.slowT>0)tb.push('Slowed');if(t.markT>0)tb.push('Marked');if(t.burnT>0)tb.push('Burning');const tbs=tb.map(s=>`<span>${s}</span>`).join('');if(tbs!==hudTB){hudTB=tbs;$('tBuf').innerHTML=tbs}}
  $('xpB').style.width=(P.level>=LCAP?100:P.xp/xpNeed(P.level)*100)+'%';$('xp').title=P.level>=LCAP?'Level '+LCAP+' is the cap in this build':`${P.xp} / ${xpNeed(P.level)} experience`;
@@ -6415,15 +6415,15 @@ function STEALTH_DET(gap){return gap<5?1.5:4+(gap-5)*2.5}
  const behind=t=>{const fx=Math.sin(t.face||0),fz=Math.cos(t.face||0);return (P.x-t.x)*fx+(P.z-t.z)*fz<0};
  const needSt=()=>P.stealth?null:'Only usable in Stealth';
  const ST=[
-  {name:'Ambush',icon:'stab',cost:40,range:3.6,needT:1,stealthOf:'Quill Stab',stealthOnly:1,desc:'Stealth only. A brutal opening strike that adds 2 Blots. Half as strong again from behind.',req:needSt,
+  {name:'Ambush',icon:'ambush',cost:40,range:3.6,needT:1,stealthOf:'Quill Stab',stealthOnly:1,desc:'Stealth only. A brutal opening strike that adds 2 Blots. Half as strong again from behind.',req:needSt,
    run:t=>{const bh=behind(t);hitEnemy(t,rollDmg(30,2.2)*(bh?1.5:1),{melee:1});addCombo(2);if(bh)floatText(t,'From behind!','x')}},
-  {name:'Garrote',icon:'blot',cost:35,range:3.6,needT:1,stealthOf:'Smudge',stealthOnly:1,desc:'Stealth only. Choke the target: it is stunned for 2 seconds and bleeds for 12 seconds. Adds 1 Blot.',req:needSt,
+  {name:'Garrote',icon:'garrote',cost:35,range:3.6,needT:1,stealthOf:'Smudge',stealthOnly:1,desc:'Stealth only. Choke the target: it is stunned for 2 seconds and bleeds for 12 seconds. Adds 1 Blot.',req:needSt,
    run:t=>{stun(t,2,false);t.burnT=Math.max(t.burnT||0,12*curRankMult);t.burnDps=Math.round(rollDmg(2,.15));t.burnAcc=0;hitEnemy(t,rollDmg(4,.2),{melee:1});addCombo(1)}},
-  {name:'Sap',icon:'blind',cost:25,range:6,needT:1,stealthOnly:1,keepStealth:1,desc:'Stealth only, on an enemy that is not fighting (not bosses). Knocks it out for 20 seconds; any damage wakes it. You stay in Stealth.',
+  {name:'Sap',icon:'sap',cost:25,range:6,needT:1,stealthOnly:1,keepStealth:1,desc:'Stealth only, on an enemy that is not fighting (not bosses). Knocks it out for 20 seconds; any damage wakes it. You stay in Stealth.',
    req:()=>{if(!P.stealth)return 'Only usable in Stealth';const t=P.target;if(t&&(t.state==='chase'||t.boss))return 'That target can\'t be sapped';return null},
    run:t=>{stun(t,20,true);floatText(t,'Sapped','x')}},
   Object.assign({},BASE[3],{keepStealth:1}),
-  {name:'Leave Stealth',icon:'erase',stealthOf:'Erase',keepStealth:1,desc:'Step out of Stealth.',run:()=>leaveStealth()}];
+  {name:'Leave Stealth',icon:'unstealth',stealthOf:'Erase',keepStealth:1,desc:'Step out of Stealth.',run:()=>leaveStealth()}];
  Object.defineProperty(ABIL,'inkblade',{enumerable:true,configurable:true,get(){return P.stealth&&ME.cls==='inkblade'?ST:BASE}});
  ERASE.desc='Out of combat: slip into Stealth. In combat: drop all threat, vanish, and slip into Stealth (60 second cooldown). In Stealth, abilities 1-3 become Ambush, Garrote and Sap.';
  window.INK_SAP=ST[2];const _er=ERASE.run;ERASE.run=function(){const fight=inCombatNow();if(fight)_er();ERASE._fight=fight;enterStealth()};
@@ -7527,7 +7527,7 @@ function bbAdd(it,v){if(!it)return;P.bb=Array.isArray(P.bb)?P.bb:[];P.bb.unshift
 }
 // ---- updates: open games check for a new version, save, show a notice, then reload onto it ----
 // version.json sits next to the game on GitHub Pages ({"v":"v14.3"}); bump INK_BUILD and version.json together on every release.
-const INK_BUILD='v14.4';
+const INK_BUILD='v14.5';
 {const PAGES='https://mimisbrunnrmimir.github.io/inkfold-realms/';
  const onPages=location.hostname==='mimisbrunnrmimir.github.io';
  const isApp=navigator.userAgent.includes('Electron');
@@ -7559,6 +7559,53 @@ const INK_BUILD='v14.4';
  const _he=hitEnemy;hitEnemy=function(u,amt,opts){if(ME.cls==='inkblade'&&amt>0&&u&&!u.isPlayer)amt*=1.06;return _he.call(this,u,amt,opts)};
  // heroes who already had Sap (it used to come with Splash Blind) keep it
  const _ew=enterWorld;enterWorld=function(sv){const r=_ew.apply(this,arguments);if(ME.cls==='inkblade'&&P.known&&P.known.Erase&&!P.known.Sap&&P.level>=6){P.known.Sap=Math.max(1,P.known['Splash Blind']||1)}return r};
+}
+
+/* v14.5 (Michael): Stealth abilities get their own icons, and the bar turns shadowy while you're in Stealth */
+Object.assign(ICONS,{
+ ambush:'<path d="M4 28L20 12" stroke="#2b2320" stroke-width="5" stroke-linecap="round"/><path d="M4 28L20 12" stroke="#c9ced6" stroke-width="2.5" stroke-linecap="round"/><path d="M18 6l8 8-4 1-5-5z" fill="#5a4a7a" stroke="#2b2320" stroke-width="1.5"/><circle cx="25" cy="7" r="4" fill="#2b2320"/><path d="M23 6h1.5M26 6h1.5" stroke="#f2c14e" stroke-width="1.6"/>',
+ garrote:'<path d="M6 10c6 8 14 8 20 0" fill="none" stroke="#e9e1cf" stroke-width="2.6"/><path d="M6 10c6 8 14 8 20 0" fill="none" stroke="#2b2320" stroke-width="1" stroke-dasharray="2 2"/><rect x="2" y="6" width="6" height="8" rx="2" fill="#6a4a3a" stroke="#2b2320" stroke-width="1.5"/><rect x="24" y="6" width="6" height="8" rx="2" fill="#6a4a3a" stroke="#2b2320" stroke-width="1.5"/><path d="M15 19c0 3-2 5-2 7a3 3 0 0 0 6 0c0-2-2-4-2-7" fill="#b8322a" stroke="#2b2320" stroke-width="1.3"/>',
+ sap:'<path d="M5 25l12-12" stroke="#2b2320" stroke-width="4" stroke-linecap="round"/><rect x="14" y="5" width="12" height="11" rx="5" transform="rotate(45 20 10.5)" fill="#7a5a3a" stroke="#2b2320" stroke-width="2"/><text x="23" y="29" font-family="Grandstander,sans-serif" font-weight="800" font-size="9" fill="#5a4a7a">z</text><text x="27" y="23" font-family="Grandstander,sans-serif" font-weight="800" font-size="7" fill="#5a4a7a">z</text>',
+ unstealth:'<path d="M3 16s5-8 13-8 13 8 13 8-5 8-13 8S3 16 3 16z" fill="#fff3d6" stroke="#2b2320" stroke-width="2"/><circle cx="16" cy="16" r="4.5" fill="#5a4a7a" stroke="#2b2320" stroke-width="1.5"/><circle cx="17.5" cy="14.5" r="1.3" fill="#fff"/><path d="M16 3v3M6 6l2 2M26 6l-2 2" stroke="#f2c14e" stroke-width="2" stroke-linecap="round"/>'});
+{const st=document.createElement('style');st.textContent='body.stealthed #bar .ab{background:#d8cef0!important;border-color:#5a4a7a!important;box-shadow:0 0 0 2px rgba(90,74,122,.45),0 0 10px rgba(138,122,184,.6)}';document.head.appendChild(st);
+ const _uh=updateHud;updateHud=function(dt){_uh(dt);const on=!!(P.stealth&&mode==='game');if(document.body.classList.contains('stealthed')!==on)document.body.classList.toggle('stealthed',on)}}
+
+/* =================== v14.5 (Michael): sapped targets stand still; Drop in the satchel (destroys the item, asks first); a vendor and class trainer in every zone's town =================== */
+{// 1. anything stunned or sapped is pinned where it stands until it wakes
+ const pin=()=>{for(const u of units){if(u.dead||u.isPlayer){u.__pin=null;continue}if(u.stunT>0){if(!u.__pin)u.__pin={x:u.x,z:u.z};else{u.x=u.__pin.x;u.z=u.__pin.z;if(u.obj)u.obj.position.set(u.x,standH(u.x,u.z),u.z)}}else if(u.__pin)u.__pin=null}};
+ const _uu=updateUnits;updateUnits=function(dt){pin();const r=_uu.apply(this,arguments);pin();return r};
+ const _uh=updateHud;updateHud=function(dt){const r=_uh.apply(this,arguments);pin();return r};
+}
+{// 2. Drop: a button in the satchel turns on drop mode; tapping an item then asks before destroying it
+ let dropOn=false;
+ const ask=(i)=>{const it=P.bag[i];if(!it)return;let d=$('dropAsk');if(!d){d=document.createElement('div');d.id='dropAsk';d.className='card';d.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;max-width:340px;padding:16px;text-align:center';document.body.appendChild(d)}
+  const nm=it.n>1?it.n+' '+esc(it.name):esc(it.name),rare=(it.rar|0)>=3;
+  d.innerHTML=`<h2 style="margin:0 0 8px">Drop ${nm}?</h2><p style="margin:0 0 12px">${rare?'<b style="color:#a3261c">This is a '+(it.rar>=4?'Legendary':'rare')+' item.</b> ':''}It will be destroyed for good. You can't buy it back.</p><div class="btns" style="display:flex;gap:10px;justify-content:center"><button class="opt" data-a="y" style="min-height:44px;padding:4px 18px;background:#c0392b;color:#fff">Drop it</button><button class="opt" data-a="n" style="min-height:44px;padding:4px 18px">Keep it</button></div>`;
+  d.classList.remove('hide');d.style.display='block';
+  d.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{d.style.display='none';if(b.dataset.a!=='y')return;if(P.bag[i]!==it)return;P.bag.splice(i,1);log('You drop '+(typeof inm==='function'&&!it.pk?inm(it):nm)+'. It is gone.','lg-sys');$('tip').classList.add('hide');if(typeof potBarDraw==='function')potBarDraw();afterGear();renderBag()}))};
+ const _rb=renderBag;renderBag=function(){const el=$('bag');if(el.classList.contains('hide')){dropOn=false;return _rb.apply(this,arguments)}const r=_rb.apply(this,arguments);
+  const h3=[...el.querySelectorAll('h3')].find(h=>/Satchel/.test(h.textContent));
+  if(h3&&!el.querySelector('#dropBtn')){const b=document.createElement('button');b.id='dropBtn';b.className='opt';b.style.cssText='min-height:36px;padding:2px 12px;margin-left:10px;font-size:14px;vertical-align:middle'+(dropOn?';background:#c0392b;color:#fff':'');b.textContent=dropOn?'Done dropping':'🗑 Drop';h3.appendChild(b);
+   b.addEventListener('click',e=>{e.stopPropagation();dropOn=!dropOn;renderBag()});
+   if(dropOn){const n=document.createElement('p');n.className='note';n.style.cssText='color:#a3261c;font-weight:800;margin:4px 0';n.textContent=(isTouch?'Tap':'Click')+' an item to drop it. Dropped items are destroyed.';h3.after(n)}}
+  el.querySelectorAll('.bgrid [data-b]').forEach(b=>{if(dropOn)b.style.outline='2px dashed #c0392b'});return r};
+ const cap=e=>{if(!dropOn)return;const b=e.target.closest&&e.target.closest('#bag .bgrid [data-b]');if(!b)return;e.stopPropagation();e.preventDefault();if(e.type==='click')ask(+b.dataset.b)};
+ for(const t of['click','pointerdown','contextmenu'])document.addEventListener(t,cap,true);
+}
+{// 3. every zone town (the village in each open zone, and each faction outpost) gets a vendor and a class trainer
+ const TOWN=[];let ix=20;
+ const addTr=(fac,x,z,face,nm,key)=>{const rc=RACES.filter(r=>r.fac===fac),rr=rc[ix%rc.length];
+  const tr=spawnUnit({npc:1,trainer:1,faction:fac,name:'Trainer: '+nm,level:50,elite:1,rig:buildHero(rr.id,rr.cls?rr.cls[ix%rr.cls.length]:'warden',2,{head:{rar:3}},fac),x,z,face,stationary:1,human:1,aggro:9,reach:2.4,speed:7,hpFixed:3000,dmgFixed:45});
+  tr.homeFace=face;const tm=new T.Sprite(BOOK.plain);tm.scale.set(1.5,1.5,1);tm.position.y=3.9;tr.obj.add(tm);tr.tmark=tm;TRAINERS[key]=tr;ix++;return tr};
+ const TN=['Quillmaster Orrin','Mentor Sable','Old Teacher Wren','Drillwarden Pike','Sage Tallowbrook','Master Inkwell','Tutor Brannock','Elder Foldwise','Instructor Marl','Coach Tamsin','Lorekeeper Ivo','Mistress Crease','Master Gallow','Teacher Pennywhistle','Warden Halloway','Mentor Ashby','Sage Velloran'];
+ for(const V of VILLAGES){if(V.camp)continue;const toR=Math.atan2(-V.x,-V.z);
+  const sv=freeSpot(V.x,V.z,toR+.9,4.5),vu=spawnVendor('accord',sv.x,sv.z,Math.atan2(V.x-sv.x,V.z-sv.z),V.name,ix++);vu.town=1;TOWN.push(vu);
+  const st=freeSpot(V.x,V.z,toR-.9,4.5),tr=addTr('accord',st.x,st.z,Math.atan2(V.x-st.x,V.z-st.z),TN[TOWN.length%TN.length]+' of '+V.name,'v_'+V.name);tr.town=1;TOWN.push(tr)}
+ for(const o of OUTPOSTS){if(!FACTIONS[o.fac])continue;const g=o.giver||{x:o.x,z:o.z},s=freeSpot(g.x,g.z,(ix*2.3)%6.28,5);addTr(o.fac,s.x,s.z,Math.atan2(g.x-s.x,g.z-s.z),TN[ix%TN.length],'o_'+o.name)}
+ // town folk serve both factions: they take the side of whoever is playing
+ const side=()=>{for(const u of TOWN)if(u.faction!==ME.fac)u.faction=ME.fac};
+ const _ew=enterWorld;enterWorld=function(){side();const r=_ew.apply(this,arguments);side();return r};
+ const _uh=updateHud;updateHud=function(dt){side();return _uh.apply(this,arguments)};
 }
 
 {let toSel=false;try{toSel=sessionStorage.getItem('inkfold.toSelect')==='1';sessionStorage.removeItem('inkfold.toSelect')}catch(e){}if(toSel)showSelect();else showTitle()}
